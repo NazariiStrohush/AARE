@@ -692,6 +692,8 @@ class ProjectionService : Service() {
         if (kind.watchesBluetooth(peerKey, android.bluetooth.BluetoothAdapter::checkBluetoothAddress)) watchBluetooth(peerKey) else unwatchBluetooth()
         sessionHandshake = wirelessHandshake?.let { peerKey to it }
         val cert = certs.pick(settings.certificateIndex)
+        net.prototux.aare.car.AfterDrive.stop()
+        log("---------- AARE ${net.prototux.aare.BuildConfig.VERSION_NAME}, ${Build.MODEL}, Android ${Build.VERSION.RELEASE} ----------")
         log("connecting ${transport.name} with certificate \"${cert.name}\"")
         acquireWakeLock()
         sessionInfo = SessionInfo(kind, peerKey, startedAt = SystemClock.elapsedRealtime(), certificateName = cert.name, lanOneShot = lanOneShot)
@@ -801,7 +803,9 @@ class ProjectionService : Service() {
                 }
             }
             pinRefusal?.let { log("head unit ${ProtocolTrace.peer(it.peerKey)} showed certificate SHA-256 ${it.fingerprint}") }
-            log("disconnected: $why")
+            val seconds = (SystemClock.elapsedRealtime() - sessionStart) / 1000
+            log("disconnected: $why (after ${seconds / 60} min ${seconds % 60} s)")
+            if (session.reachedHeadUnit) net.prototux.aare.car.AfterDrive.start(this@ProjectionService)
             _state.update { it.copy(connected = false, status = getString(R.string.notif_status_not_connected), video = "", lastError = why.takeIf { r -> "stopped" !in r && "ended" !in r },
                 // A later attempt that fails otherwise (USB retries every few seconds) keeps the Trust button.
                 pendingTrust = pinRefusal ?: it.pendingTrust) }
@@ -931,7 +935,8 @@ class ProjectionService : Service() {
         // location type (Android Auto's host has it). Without it their location requests go inactive
         // once the phone locks: the map stops following the car, or stays black when the app was
         // never opened on the phone. Needs AARE's own location permission (already used for car GPS).
-        val location = Build.VERSION.SDK_INT >= Build.VERSION_CODES.R &&
+        // The location type is from Android 10, unlike the microphone one.
+        val location = Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q &&
             (checkSelfPermission(android.Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED ||
                 checkSelfPermission(android.Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED)
         val micType = if (mic) ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE else 0

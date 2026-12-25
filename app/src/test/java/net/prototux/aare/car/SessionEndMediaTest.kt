@@ -23,7 +23,7 @@ class SessionEndMediaTest {
         override fun previous() {}
         override fun pause() { pauses++ }
         @Composable
-        override fun Screen(app: MediaApp, driving: Boolean, modifier: Modifier, onShowVideo: (() -> Unit)?) {}
+        override fun Screen(app: MediaApp, driving: Boolean, modifier: Modifier, onShowVideo: (() -> Unit)?, onOpenApp: (() -> Unit)?) {}
         override fun release() {}
     }
 
@@ -39,11 +39,29 @@ class SessionEndMediaTest {
         assertEquals(1, media.pauses)
     }
 
+    /** Still loading when the car goes: it would start playing on the phone's speaker a moment later. */
+    @Test
+    fun pausesWhatIsStillBuffering() {
+        val media = FakeMediaHub(info(playing = false).copy(playWanted = true))
+        pauseIfFeedingCar(media, feedingCar = true)
+        assertEquals(1, media.pauses)
+    }
+
     @Test
     fun doesNothingWhenNotPlaying() {
         val media = FakeMediaHub(info(playing = false))
         pauseIfFeedingCar(media, feedingCar = true)
         assertEquals(0, media.pauses)
+    }
+
+    /** Leaving the car during a call: the music would start on the phone's speaker when it ends. */
+    @Test
+    fun pausesWhatWaitsForACallToEnd() {
+        val media = FakeMediaHub(info(playing = false))
+        pauseIfFeedingCar(media, feedingCar = true, mayPlayOn = true)
+        assertEquals(1, media.pauses)
+        pauseIfFeedingCar(media, feedingCar = false, mayPlayOn = true)
+        assertEquals(1, media.pauses)
     }
 
     @Test

@@ -65,6 +65,8 @@ import androidx.compose.ui.input.key.isShiftPressed
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.nativeKeyCode
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.input.pointer.AwaitPointerEventScope
+import androidx.compose.ui.input.pointer.PointerInputChange
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.input.pointer.util.VelocityTracker
@@ -81,6 +83,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 import net.prototux.aare.DiagLog
 import net.prototux.aare.R
+import net.prototux.aare.ui.theme.ButtonIcon
 import net.prototux.aare.ui.theme.LocalCarDimens
 import net.prototux.aare.ui.car.CarFocusVisibility
 import net.prototux.aare.ui.car.CarKnobCapture
@@ -146,7 +149,7 @@ internal fun MapScaffold(
         return
     }
     val host = LocalTemplateHost.current
-    val gutter = LocalCarDimens.current.gutter
+    val gutter = maxOf(LocalCarDimens.current.gutter, PANEL_MARGIN)
     val registry = remember { ObstructionRegistry() }
     val panState = remember { mutableStateOf(false) }
     val panMode = panState.value
@@ -212,7 +215,7 @@ internal fun MapScaffold(
 @Composable
 private fun CompactMapScaffold(modifier: Modifier, overlay: (@Composable BoxWithConstraintsScope.() -> Unit)?) {
     val registry = remember { ObstructionRegistry() }
-    val gutter = LocalCarDimens.current.gutter
+    val gutter = maxOf(LocalCarDimens.current.gutter, PANEL_MARGIN)
     Box(modifier.fillMaxSize().onGloballyPositioned { registry.map = it.boundsInRoot() }) {
         if (overlay != null) {
             CompositionLocalProvider(LocalObstructions provides registry, LocalInCard provides true) {
@@ -273,60 +276,87 @@ internal fun mapGestureAction(pointerCount: Int, hadMultiplePointers: Boolean): 
  * (previous minus current), onFling velocities in px/s, onScale a per-event factor around the
  * focus point, onClick a tap position. [onDragStart] lets the scaffold enter pan mode; scrolls
  * and flings are only sent while [canPan] (checked after it, so the first drag that enters pan
- * mode already moves the map). Zoom and taps always go through.
+ * mode already moves the map). Zoom and taps always go through. A double tap zooms in by 2 where it
+ * lands, so a single tap is only sent once no second one followed.
  */
 private fun Modifier.mapGestures(host: TemplateHost, canPan: () -> Boolean, onDragStart: () -> Unit): Modifier = pointerInput(host) {
     awaitEachGesture {
-        val down = awaitFirstDown(requireUnconsumed = false)
-        val tracker = VelocityTracker()
-        tracker.addPosition(down.uptimeMillis, down.position)
-        var dragging = false
-        var multiTouch = false
-        var slop = Offset.Zero
+        var down = awaitFirstDown(requireUnconsumed = false)
+        /** A tap waiting to see whether a second one makes it a double tap. */
+        var waiting: Offset? = null
+        fun clickWaiting() { waiting?.let { host.mapClick(it.x, it.y) }; waiting = null }
         while (true) {
-            val event = awaitPointerEvent()
-            val pressed = event.changes.filter { it.pressed }
-            if (pressed.isEmpty()) break
-            when (mapGestureAction(pressed.size, multiTouch)) {
-                MapGestureAction.SCALE -> {
-                    if (!dragging) onDragStart()
-                    multiTouch = true
-                    dragging = true
-                    val zoom = event.calculateZoom()
-                    val centroid = event.calculateCentroid(useCurrent = true)
-                    if (zoom != 1f && zoom.isFinite()) host.mapScale(centroid.x, centroid.y, zoom)
-                    // Keep scale and scroll mutually exclusive. Apps commonly synthesize a scale
-                    // gesture from onScale and end it when onScroll arrives; forwarding centroid
-                    // movement as scroll here therefore cancels every pinch frame.
-                }
-                MapGestureAction.DRAG -> {
-                    val c = pressed[0]
-                    tracker.addPosition(c.uptimeMillis, c.position)
-                    val delta = c.positionChange()
-                    if (!dragging) {
-                        slop += delta
-                        if (slop.getDistance() > viewConfiguration.touchSlop) {
-                            dragging = true
-                            onDragStart()
-                            if (canPan()) host.mapScroll(-slop.x, -slop.y)
-                        }
-                    } else if (delta != Offset.Zero && canPan()) {
-                        host.mapScroll(-delta.x, -delta.y)
-                    }
-                }
-                // Once a gesture has had two pointers, ignore its remaining one-pointer tail.
-                // Sending a drag immediately after scaling can cancel pending scale handling.
-                MapGestureAction.IGNORE -> Unit
+            // The second touch moves the map instead: the first was a tap of its own.
+            if (!mapGesture(down, host, canPan) { clickWaiting(); onDragStart() }) break
+            val first = waiting
+            if (first != null && (down.position - first).getDistance() <= DOUBLE_TAP_SLOP.toPx()) {
+                host.mapScale(down.position.x, down.position.y, DOUBLE_TAP_ZOOM)
+                break
             }
-            event.changes.forEach { it.consume() }
-        }
-        if (!dragging) {
-            host.mapClick(down.position.x, down.position.y)
-        } else if (!multiTouch) {
-            val v = tracker.calculateVelocity()
-            if ((abs(v.x) > 300f || abs(v.y) > 300f) && canPan()) host.mapFling(v.x, v.y)
+            clickWaiting()
+            waiting = down.position
+            val next = withTimeoutOrNull(viewConfiguration.doubleTapTimeoutMillis) { awaitFirstDown(requireUnconsumed = false) }
+            if (next == null) { clickWaiting(); break }
+            down = next
         }
     }
+}
+
+/** How far apart the taps of a double tap can be, as in Android's own gesture detector. */
+private val DOUBLE_TAP_SLOP = 100.dp
+private const val DOUBLE_TAP_ZOOM = 2f
+
+/** Follows one touch from [down] until every finger is up (see [mapGestures]). True if it was a tap, which it doesn't send. */
+private suspend fun AwaitPointerEventScope.mapGesture(
+    down: PointerInputChange, host: TemplateHost, canPan: () -> Boolean, onDragStart: () -> Unit,
+): Boolean {
+    val tracker = VelocityTracker()
+    tracker.addPosition(down.uptimeMillis, down.position)
+    var dragging = false
+    var multiTouch = false
+    var slop = Offset.Zero
+    while (true) {
+        val event = awaitPointerEvent()
+        val pressed = event.changes.filter { it.pressed }
+        if (pressed.isEmpty()) break
+        when (mapGestureAction(pressed.size, multiTouch)) {
+            MapGestureAction.SCALE -> {
+                if (!dragging) onDragStart()
+                multiTouch = true
+                dragging = true
+                val zoom = event.calculateZoom()
+                val centroid = event.calculateCentroid(useCurrent = true)
+                if (zoom != 1f && zoom.isFinite()) host.mapScale(centroid.x, centroid.y, zoom)
+                // Keep scale and scroll mutually exclusive. Apps commonly synthesize a scale
+                // gesture from onScale and end it when onScroll arrives; forwarding centroid
+                // movement as scroll here therefore cancels every pinch frame.
+            }
+            MapGestureAction.DRAG -> {
+                val c = pressed[0]
+                tracker.addPosition(c.uptimeMillis, c.position)
+                val delta = c.positionChange()
+                if (!dragging) {
+                    slop += delta
+                    if (slop.getDistance() > viewConfiguration.touchSlop) {
+                        dragging = true
+                        onDragStart()
+                        if (canPan()) host.mapScroll(-slop.x, -slop.y)
+                    }
+                } else if (delta != Offset.Zero && canPan()) {
+                    host.mapScroll(-delta.x, -delta.y)
+                }
+            }
+            // Once a gesture has had two pointers, ignore its remaining one-pointer tail.
+            // Sending a drag immediately after scaling can cancel pending scale handling.
+            MapGestureAction.IGNORE -> Unit
+        }
+        event.changes.forEach { it.consume() }
+    }
+    if (dragging && !multiTouch) {
+        val v = tracker.calculateVelocity()
+        if ((abs(v.x) > 300f || abs(v.y) > 300f) && canPan()) host.mapFling(v.x, v.y)
+    }
+    return !dragging
 }
 
 /**
@@ -438,6 +468,9 @@ internal fun BoxWithConstraintsScope.panelWidth(): Dp = (maxWidth * 0.42f).coerc
 
 /** What narrow screens leave free at the bottom end for the map action strip, beside bottom cards. */
 internal val MapActionStripRoom = 96.dp
+
+/** The least between the panels over a map and its edges, also in a theme that has no gaps between its cards. */
+private val PANEL_MARGIN = 12.dp
 
 /** Narrow/portrait screens put cards above/below the map instead of beside it. */
 internal val BoxWithConstraintsScope.narrow: Boolean get() = maxWidth < 600.dp || maxHeight > maxWidth
@@ -566,7 +599,7 @@ private fun MapListCard(
                         .carClickable(CircleShape) { safeCall("onContentRefreshRequested") { d.sendContentRefreshRequested(host.done) } },
                     contentAlignment = Alignment.Center,
                 ) {
-                    Icon(Icons.Rounded.Refresh, "Refresh", tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(32.dp))
+                    ButtonIcon(Icons.Rounded.Refresh, "Refresh", tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(32.dp))
                 }
             }
         }

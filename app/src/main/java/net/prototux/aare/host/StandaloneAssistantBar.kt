@@ -37,6 +37,7 @@ import net.prototux.aare.launch.LaunchModel
 import net.prototux.aare.launch.LaunchSession
 import net.prototux.aare.media.Placeholder
 import net.prototux.aare.ui.car.LaunchedAppSurface
+import net.prototux.aare.ui.theme.ButtonIcon
 import net.prototux.aare.ui.theme.LocalCarDimens
 
 /**
@@ -69,13 +70,7 @@ internal fun StandaloneAssistantBar(packageName: String, runtime: CarRuntime, mo
     }
 
     val d = LocalCarDimens.current
-    val ui = runtime.ui
-    val outer = when {
-        ui.railBottom -> Modifier.padding(bottom = d.railWidth + 12.dp, start = 12.dp, end = 12.dp)
-        ui.railOnRight -> Modifier.padding(end = d.railWidth + 12.dp, start = 12.dp, bottom = 12.dp)
-        else -> Modifier.padding(start = d.railWidth + 12.dp, end = 12.dp, bottom = 12.dp)
-    }
-    Box(modifier.then(outer).rotaryArea(floating = true)) {
+    Box(modifier.assistantBarPlace().rotaryArea(floating = true)) {
         Box(
             Modifier.widthIn(max = 960.dp).fillMaxWidth().height(420.dp)
                 .clip(MaterialTheme.shapes.large).background(Color.Black),
@@ -85,13 +80,13 @@ internal fun StandaloneAssistantBar(packageName: String, runtime: CarRuntime, mo
                 onStarted = { ok ->
                     if (ok) started = true
                     else { session.release(); runtime.assistantStandaloneFailed(packageName) }
-                })
+                }, place = "assistant bar")
             if (!started) Placeholder(stringResource(R.string.standalone_starting), loading = true)
             Box(
                 Modifier.align(Alignment.TopEnd).size(d.touchTarget).clip(CircleShape).carClickable(CircleShape, onClick = onClose),
                 contentAlignment = Alignment.Center,
             ) {
-                Icon(Icons.Rounded.Close, stringResource(R.string.common_close), tint = Color.White)
+                ButtonIcon(Icons.Rounded.Close, stringResource(R.string.common_close), tint = Color.White)
             }
         }
     }

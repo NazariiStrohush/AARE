@@ -76,7 +76,7 @@ Design choices:
   audio. The permission hook is best-effort and skips unknown system_server shapes rather than
   risking a boot loop.
 
-Status: unverified on a device; the PR is a starting point. Open question for the owner: whether to
+Status: see [xposed.md](xposed.md#status-and-risks). Open question for the owner: whether to
 ship it as a release artifact later, or keep it build-it-yourself.
 
 ## Car screen themes and layouts
@@ -139,7 +139,7 @@ stand-in for the navigation app's map. `tools/mockups.sh` renders them and copie
 
 The dashboard is an ordered list of cards (`DashCard`: map, music, next calendar event, latest
 notification, weather, smart home, the OBD2 car card, the next turn and arrival, clock, phone,
-speed, car health and music queue), each shown or hidden and moved up or down in the settings, in
+speed, car info and music queue), each shown or hidden and moved up or down in the settings, in
 the car and on the phone. By default the screen shape decides the arrangement
 (`dashboardSlots`, now also written as `defaultDashLayout`), and the order only decides which card
 goes where: the first gets the big space, the others fill what is left (3 cards at most; 2 on small
@@ -978,13 +978,27 @@ attempted.
 ## Background location, opt-in (#329)
 
 A navigation app hosted by AARE keeps the position with the phone locked only if AARE's
-foreground service has the location type. Since Android 14 a service started from the background
+foreground service has the location type. It takes that type from Android 10 on. Since Android 14 a service started from the background
 (AARE started by the car's USB or Bluetooth) only gets it when the app may use location all the
 time, so AARE declares `ACCESS_BACKGROUND_LOCATION`. Declaring it grants nothing: the user turns it
 on from *Location > Navigation with the phone locked*, which opens AARE's app settings (Android 11
 and later only allow "Allow all the time" there). Without it nothing changes, and the connection
 log says what to turn on when the location type was refused. Tested by a user on a real car with
 the same one-line manifest change (#329).
+## Driving limits also by speed
+
+The limits (keyboard, long lists, parked-only apps, video) went by the car's driving status alone.
+A car that never sends it, or always says "unrestricted", never got them. They now also come on when
+the car is moving by its speed (`car/MovingBySpeed.kt`): the wheels' if the car sends it (from
+0.5 m/s), else the car's GPS, else the phone's (from 1.5 m/s, as GPS drifts). They stay on for 10 s
+after it stops, so the screen doesn't flip in traffic.
+
+- With no speed from anywhere, the car's status decides alone, as before. Assuming "driving" until
+  told otherwise was rejected: it would lock the screen of a parked car that tells nothing.
+- The phone's GPS is only on while the car gives no speed and the limits aren't on already, and only
+  if AARE has the location permission.
+- Passenger mode lifts these limits too.
+
 ## Launched apps while driving: a rule per app
 
 Each launched phone app has a driving rule, stored by package (`launch/DrivingRules.kt`): parked
@@ -1006,10 +1020,31 @@ its driving rule is "navigation", which only navigation apps are offered (above)
 the rail's navigation slot, receives "navigate to" as an `ACTION_VIEW` of the same `geo:` URI hosted
 apps get (through the launcher's `view`, which only accepts `geo:`, as the helper starts activities
 with shell or root rights), and stays on screen while driving, like the phone screen's navigation
-apps. The dashboard's map card doesn't show its map: the launcher has one display per app, owned
-by the full-screen view, and moving it between the card and full screen would restart the app and
-its route at each switch. The card offers to open it, and shows its directions once it posts them.
+apps. The launcher has one display per app, so the app is the runtime's (`CarRuntime.launchedNavigation`,
+a `LaunchedApp`), not a screen's: the dashboard's map card, the full screen and a split pane each
+bring a surface, and the display is resized onto the latest one. The app isn't started again, so its
+route goes on, also while another app is on screen. It ends when another app becomes the car's
+navigation app (`CarUiState.launchedNavigation`), or with the session. Two surfaces overlap while the
+car fades between screens: they are numbered, and the outgoing one's events are dropped
+(`LaunchModel.isLatest`). An app that left its display (Back closed it, or it was opened on the
+phone) is opened again when a screen next shows it (`LaunchHostService.relaunchIfGone`).
+
+The card is the app itself, so its touches go to it, unlike a hosted app's card, where a tap opens
+the app: a phone app has its report and search buttons on its map, and the bar's icon opens it full
+screen. A card too small for a phone app (`launchedMapFits`) and the phone's preview of the car
+screen (which would take the display from the car session) keep the offer to open it, or its
+directions once it posts them.
+
+A phone app keeps its buttons off the phone's edges by the system bars and the cutout, and the
+launcher's display has none: Waze's buttons, next turn and arrival time touched the edges, or were cut
+by the card's round corners. So the helper gives the app's task margins of its own, as bars and a
+cutout of 16 dp that nothing draws (`EdgeMargins`): the map still fills the picture. Padding the
+picture instead would only move the edge the buttons touch. Navigation apps only: a video would
+get smaller. For the same reason the "not an Android Auto app, parked use" line isn't drawn over them,
+and it isn't true of an app shown while driving.
+
 No Home/Work shortcuts: AARE has none for hosted navigation apps either.
+
 ## Settings export and import
 
 Exports and imports go through an allow-list (`SettingsBackup.ALLOWED`): each setting that may move
@@ -1646,7 +1681,7 @@ unchanged.
 - **No input without a display.** The launcher dropped nothing: a touch or key with no virtual
   display went to the phone's own screen. It is now dropped, logged once until the next display.
 - **Only what AARE sends** (`privileged/HelperInput`, tested): installed packages of the usual name
-  form for start, the assistant and view; real key codes; one finger's down, move, up or cancel,
+  form for start, the assistant and view; real key codes; up to ten fingers' down, move, up or cancel,
   kept on the display (a drag leaving the car's view goes on along its edge); for the audio policy,
   only the media and guidance usages (`CaptureMethods`), never a call's; PCM of 8 to 192 kHz, mono or
   stereo.
@@ -1664,9 +1699,10 @@ unused. AARE calls the new ones on a helper of their own (`AppLauncher.command`,
 bound, called, released, one at a time, never a helper that hosts a display.
 
 - **The assistant from the background.** `showVoiceSession(pkg)` accepts an installed package with a
-  voice command activity. If it is the active voice interaction service's package, it runs
+  voice command or an assist activity (ChatGPT has only the latter). If it is the active voice interaction service's package, it runs
   `cmd voiceinteraction show` (its session, as the assistant gesture shows it); otherwise, or when
-  that fails, `am start -a android.intent.action.VOICE_COMMAND -p <pkg> -f 0x10000000`. Run by the
+  that fails, `am start -a android.intent.action.VOICE_COMMAND -p <pkg> -f 0x10000000 --display 0`
+  (or `ASSIST`). Without the display Android opens it where the last touch was, over the map. Run by the
   shell or root, both open while AARE is in the background, where AARE's own start is dropped. The
   voice button uses it for an assistant opened on the phone when the launcher's gate allows; else
   AARE opens it itself as before, and the car screen says to open AARE once on the phone when AARE
@@ -2170,3 +2206,469 @@ that `isEncrypted()` (a system API, called by reflection; if it can't be called 
 dropped, and the log says so once): Android doesn't encrypt a link to a bonded LE device unless the device asks,
 so a device that copies the knob's address would otherwise get its keys through. The template
 firmware asks for encryption as the phone connects and sends nothing before. See `knob/`.
+
+## Cards over the map: the floating layouts
+
+"Over map: side" and "Over map: bottom" (`CarLayout.FLOATING`, `FLOATING_ROW`, drawn by `FloatingShell`)
+put the map across the whole screen with the bar and the dashboard's cards on it, in the clear styles as glass, as
+the redesigned Android Auto does. They are layouts, so every theme has them; the Clear frost,
+Clear gradient and Color flow styles start with the side one. The layout editor is off: `floatingPlan` places the cards,
+and a tall screen gets the row in place of the column. All the chosen cards are there: more than fit
+scroll, the column up and down, the row sideways, and the room ends within a card, which shows that
+there are more.
+
+- **Only the clear styles are glass there** (`CarThemeSpec.glassy`). At first every theme was: its cards let the blurred map through, and
+  in the gaps between them there was that blur alone, a smear around cards that have an edge of their own. In the other themes the
+  cards are plain now, on the theme's own background, a gap from where a launched map ends, as on their other layouts. A hosted
+  app's map, which does go on under the cards, is sharp in the gaps. What follows on the blur is about the clear styles.
+- **The blur is real for what Compose draws**, a launched app's TextureView included: the map is drawn
+  into a layer, and a quarter-size picture of that is blurred once for all the panes, which each draw
+  their part of it enlarged (`Glass`). Each pane blurring the map at full size, as it first was, took
+  half as much GPU time again per frame for the same look. From Android 12L on, a pane sees the layer
+  change within the frame. Asking for a redraw as well made every map frame two, and took twice the
+  CPU; it is kept for Android 12 and older. Before Android 12 there is no blur.
+- **A hosted app's map is a SurfaceView**, which can't be read back: its cards are tinted glass without
+  the blur, and its template is padded so that its panels stay beside them.
+- **A launched app's screen ends where the cards and the bar begin**; the map in its margin,
+  mirrored, drawn out and out of focus, goes on under them. A mirror image of the whole screen
+  showed Waze's buttons in the gaps, as if some were hidden under the cards. Letting it run on under
+  them with wider margins (`EdgeMargins`) was tried with Waze: its buttons moved, but its search box
+  stayed under the bar and, on a route, the car itself under a card. Its buttons also ran out of
+  room beside the column and lay on top of each other. Across the whole screen, half of its margin
+  at the bottom stays in sight, so that they don't touch the glass.
+- **Text on glass has to be readable over any map**: it is checked at 4.5:1 over white, black, grays and
+  the pure colors (`GlassThemeTest`).
+- **The clear themes' glass is clear** (`ClearGlass`): a tint that keeps text readable over a white map hides
+  most of it. A shader dims and colors the blurred map instead, along a curve that keeps roads apart from
+  the ground, two to three times more visible than under the tint. It needs Android 13 and a picture to
+  read back; anywhere else, over a hosted app's map too, the plain tint (`GlassLook.tint`) is there.
+- **How much they blur is a matter of looks**: measured on a Pixel 9 Pro XL with Waze moving at 60 frames a
+  second, a blur of 16, 8, 4, 1 and 0 dp all took 8 to 9 ms for 95 of 100 frames, of 16.7 ms there
+  are, and 3 to 4 ms of the GPU. What is behind the cards is the drawn out margin of the map, so from 4 dp down
+  its roads are sharp lines that strike the text through. It is 8 dp (`CLEAR_BLUR`).
+- **Their cards and the bar are one pane** (`CarThemeSpec.onePane`): no corners, and nothing between them. Tight
+  corners with 3 dp between the cards came first, and looked like pieces for no reason. The pane stays
+  while the cards scroll over it, so they have no edge to go under, and fade out where they go on
+  (`fadesOut`). It is a setting ("Widgets and bar in one piece", `withOnePane`) for every theme, on every layout:
+  on by default in the clear ones, off in the others. Off, the clear ones get round corners and gaps wide
+  enough to look meant. The setting is kept only while it differs from the theme's own choice, so
+  that trying it on one theme doesn't change the next.
+- **Clear gradient** is Clear frost with light in the pane, of the base's color from its upper corner, and behind
+  the weather and the music some of the sky's and of the cover's (`CardGradient`). A card's own light ends within
+  it: a color up to its edges would bring the edges back. Any color is taken dark enough for the text first.
+- **Color flow** is dark glass with strong colors that rise, meet, mix and sink in it like the wax of a lava lamp
+  (`ColorFlow`, a shader; before Android 13 a still gradient of them). It has its own mix of red, violet and
+  blue, and one for each accent. One place on the screen always shows the same part, so the cards, the bar and
+  the pages behind them go on in each other. Each color is dark enough for the text on it (`GlassThemeTest`).
+  - They move only while the car is parked, or with Passenger mode on, as everything else that moves by
+    itself, and not with the phone's animations turned off. A blob takes 40 to 70 seconds from the bottom to the top.
+  - The shader costs a lot per pixel, and glass is drawn anew with each frame of the map: at full size it took
+    8 to 9 ms of the GPU per frame, and 4 of 100 frames were late. Painted at a quarter of the size, and only
+    when it has moved (`FlowPainter`), the GPU takes 2 to 3 ms, moving or not, and 0.1 of 100 are late at most
+    (Pixel 9 Pro XL, release build, Waze moving, the phone's screen on at 120 Hz).
+  - **The colors move 30 times a second**, the rest of the screen up to 60 (`FlowPace`). A step is less than a pixel, but all of the
+    screen lies on them and was drawn, encoded and sent 60 times a second for it. In turns with a map's 30 pictures it would
+    still be 60, so they move in the frames those are drawn in. On the same phone AARE, the system's compositor and the encoder
+    together took 75 % of a core before and 62 % with it, and as each frame gets more of the data, the picture is 1.6 dB
+    closer to what the phone drew.
+  - **Its buttons are its own** (`ButtonLook`): solid white with deep indigo letters
+    (an accent has the deep tone of its mix), or bare, white on the colors. Solid is what stands by itself or is
+    chosen: play, the microphone, the app grid, the app that is open, a page's one action, the picked one of several;
+    skipping, closing, folding and the choices not made are bare, so that a screen has few white shapes. Under an icon
+    it is a disc, under words a shape with 18 dp corners, though the cards have none. While it listens the microphone
+    is the other way round. Answering, hanging up and stopping stay green and red, and so does a color an app gave its
+    button; the keys of a keyboard stay dark, as forty white ones would dazzle at night.
+  - Their letters are small capitals of Roboto Mono (regular weight only, 72 kB, all its scripts; others fall back to
+    the phone's font), and their icons are thin: Material Symbols of weight 300, by the name of the icon they stand in for
+    (`thin`). An app's white icon, or one it tints too light for white, is drawn in the button's ink (`CarIconView`'s `on`).
+  - The bar's soft upper edge keeps off the cards: it lay over their last 28 dp, which showed as a shadow on a white
+    button. Beside a column it is drawn under them (`CardsOnGlass`), all the way across, so that the corner has it too.
+  - With the "dark bar" setting the bar has no backdrop of its own in a theme that is as dark by day: the same colors
+    again, fainter, were a band with a sharp upper edge across the one pane.
+  All of it counts from where the visible screen begins (`LocalFlowOrigin`), a page, a strip on it and the bar alike, so that
+  the colors go on from one to the next.
+- **The one pane has no edge to the map** (`Melt`): it sets in over 28 dp of it, from nothing to all of the glass.
+  A straight edge with a shadow, as it was, looked like a window laid over the map. The fade is slow at its ends, or
+  a line shows where it begins. The cards' pane goes on under the bar, which makes the corner between the two round.
+  - Those 28 dp alone still looked like an edge, only a soft one, and moved further into the pane it was the same edge
+    there: what one sees is the map getting dark and colored, so all of that has to take longer. It does now, over 150 dp
+    of a column and 130 of a row, on under the text (`Melt.slowly`). White text can't wait that long on a white map. So
+    where the text begins (`Melt.into`: 20 dp, 36 in a row), the blurred map is toned down to 32 % at most
+    (`ClearGlass.settingIn`, checked in `GlassThemeTest`). A night map isn't lighter anyway, and goes on as it is.
+    White glass by day has dark text, which would need the opposite, and keeps the short one.
+  - A launched map's picture ends where the pane begins, and the roads were seen to stop there through half of the
+    glass. So its last 12 dp, where it has no buttons, turn into the blurred strip that goes on from it (`glassSource`).
+  - The blur sets in slowly too, over 60 dp under the cards (`FOCUS`). All at once, the map looked cut off where it began.
+    It starts as a light blur of 2 dp: with none, thin roads and cut off names went on into the text as sharp lines.
+    What is made of the blurred map is half the screen's size for it (`BEHIND_SCALE`), the blur itself still a quarter.
+  - The bar is all glass at once where it begins. A page of AARE's ends there, which has no such strip, or Waze's list,
+    whose cut off line was drawn out into the bar as white streaks.
+  - Under any other app its lowest 28 dp were mirrored there. YouTube's buttons showed as blurred ghosts right below
+    themselves. Now only its very edge (2 dp) is drawn out, and turns into the theme's dark until the pane begins. The
+    blur is kept from bringing the buttons back in: before it, the edge covers the app's own side of it as well.
+- **The bar is lower in one piece with the cards**: 64 dp instead of 96, 56 instead of 80 where it is compact (`railSize`). As a part of the
+  same glass its height was empty space around the buttons. They are a sixth smaller. What is saved goes to the map or the app above
+  (`ROW_MOST`), not to the cards.
+- **The low bar stands 12 dp above the screen's end** (`LOW_BAR_FOOT`), on the same glass, which goes on to the edge. Right at it, its buttons looked cut off in the car.
+- **The low bar's apps fill it**: 52 dp of its 64 (44 of 56 where it is compact), as large as the voice button's disc beside them. They
+  had shrunk with the buttons to 40, and were the smallest things to aim for on the bar. The touch target is as wide as before.
+- **What the phone reports is larger along the bottom** (`StatusSize.LARGE`: battery, weather, Wi-Fi, signal, bell). A side rail,
+  a strip on top and a narrow upright screen's bar have no room for that and keep the small ones. The apps give the space back by standing
+  closer (`barFit`); a recent one that still doesn't fit is left out, where it used to be cut at the row's end. The app list has it.
+- **The battery has its percent inside, and is green while it charges** (`BatteryGauge`). A lightning bolt used to replace the percent then,
+  so a phone on the car's charger never told how full it was. All of it turns green, edge and empty part too: at 5 % a green fill alone is
+  a sliver. The number is one color across the full and the empty part, and the fill is dark enough (light by day) for it. It was tried
+  in two, changing where the fill ends, as phones have it: "38" and "64" were hard to read at this size.
+- **Without a map it is one pane for the whole screen** (`FloatingHome`'s `whole`). The "Where to?" part and the cards each had
+  their own then, with a hard line where they met. It is seen until a launched map is there, such as Waze after the phone
+  was restarted, as long as Shizuku doesn't run.
+- **Now playing has the cover on top on a nearly square screen too** (`coverOnTop`). A bar and the page's header make the Lightning's
+  a little wider than high, which counted as landscape: the cover took two thirds of the width, and the title and the
+  progress shared the strip left beside it. Now the progress runs across the screen above the buttons, a finger high, with
+  its times at the ends, and stays where it was dragged to until the player is there. The cover behind it all is out of
+  focus (`outOfFocus`): sharp, its letters showed beside the real one.
+- **Fine text and the video's bits**: the encoder has 8 Mb/s, and small light text on colored glass over a moving map is
+  the first to suffer when they run short. Two things took them from it, seen as blurry widgets beside a sharp app grid.
+  - A virtual display refreshes like the phone's own screen. With that on at 120 Hz, AARE drew and sent the car 110
+    to 124 frames a second, and so half of the bits with each. With the phone's screen off, which it was in earlier
+    measurements, it had been 60 all along. Now the car screen's UI has its own clock (`CarFrameClock`) that
+    skips every other beat of a fast screen; an app's new picture waits for the next of its frames, 8 ms at most
+    (`AppPictureView`); that app's display is asked for 60 (`createAppDisplay`, Android 14 and later); and the encoder
+    drops what is much more.
+  - With a video playing, 47 to 58 of the 60 arrived, for three reasons. Once frames have queued up in a busy phone,
+    Android 16 and later sets the time that frames come with one beat back, for as long as anything moves: against
+    the time of the last drawing two beats looked like one, and the UI waited for a third. Pictures of the video
+    came right after a frame of the UI, and of two so close the encoder drops one. And its limit was 60, while half of a
+    phone's 120.1 Hz is a little more: for seconds at a time it dropped up to 15 good frames of 60 (`ENCODER_MAX_FPS`).
+    Now 59 to 62 arrive in each second, with the video beside the map, on the whole screen and on a card; fewer only
+    where the phone itself skips beats (52 in the worst second, its own screen being mirrored to a computer too).
+  - Asking for 60 for the car's own display too lost frames: the system takes those of a slower display only on
+    every other beat of its own, and with a UI drawn on the ones between, 47 to 51 of 60 arrived.
+  - Grain on the glass, there to make it look frosted, is new in every frame that moves for the encoder: beside the
+    text the noise was 4.4 with it and 1.2 without, of 1.0 in a video with bits to spare. It is gone. More frequent key
+    frames made no difference.
+- **What moves, moves the same way** (`Motion.kt`): what changes its size or place glides on a spring without a bounce,
+  what is replaced fades out before the new one fades in, and a pressed control gives a little. App icons and
+  covers are shrunk by halves before they are drawn small (`sharp`), as Compose has no mipmaps for them.
+- **The accent is the base of these themes**, the color of the glass itself: blue, purple or white
+  (`CarThemeSpec.bases`), as a new accent on blue glass would leave it blue. White is no color: milky glass
+  with dark text by day, gray at night, when a white screen would dazzle. Another accent changes the
+  accent alone, as on any theme.
+- **Every card can be minimized** (`MinimizedCards`), by a button or a swipe, also while driving: it is one
+  touch, and leaves less on the screen. In a column a minimized card is a strip and the
+  others get its height; with all of them minimized the column gets narrow and the map wider. In the
+  row it's the other way round. The state is kept (`Settings.minimizedCards`). The button is a setting: an
+  arrow in the corner, the card's name with an arrow, or a handle.
+  - **A line is on the edge that moves**: between two cards (`LineBetween`), and one for all of them together over the row or at the side of the column. That one, or a
+    swipe towards the screen's edge anywhere on the cards, minimizes them all, and the way back brings back those that
+    were open before (`minimizedBefore`), not every one. First it was a button with arrows over the cards, and each had
+    its line on top: two kinds of controls right above each other. The cards beside a big phone app have no line for all, where a swipe folds the one it is on: a film on the F-150 Lightning gets no
+    larger by it.
+  - **The lines are between the cards only.** Each card had one at its own side before, the first one too: which card a line belonged to, one
+    had to try. Now a press on a line opens the minimized card beside it, between two of them the one nearer to an open card (`opensTo`),
+    and between two open cards it folds the first. A finger can also push it either way (`pushed`). They are plain: as arrows they
+    said which way they go, but were too much next to the cards. The gap between cards that are apart is narrow, so the line
+    has a dark edge there, to be seen on a light map.
+  - **Only the clear styles have these lines** (`MinimizeButton.on`). The cards of any other theme have an edge of their own, and one more line in
+    the gap between them looked like a mistake. With the handle chosen they have the usual arrow in the corner, and the setting doesn't
+    offer it. There is no line for all of them either: a swipe does it, and the map gets the line's room above a row.
+  - **Along the cards a swipe scrolls** when there are more than fit, and comes to rest with a whole card first.
+    When all are in sight there is nothing to scroll to: it opens the next one, and two stay open where they have the room
+    (`passedOn`, `fitsTwo`). It used to fold the open one for it, so that by swiping there was never more than one.
+  - **What is on a card doesn't move while it folds.** It was laid out again for each size on the way: the text
+    wrapped and shrank, the hours went one by one, and a card halfway was a strip for a moment. Now only the glass
+    glides; the content is laid out once, for the size to come, and fades in over how it was (`CardForm`).
+  - **Lines and pictures are level**, whatever the card shows, and a line stays where it is when a card folds. Open
+    cards had it on top and minimized ones at the side, and each narrow card spread its parts over the height by their
+    own sizes (`Tile`).
+  - The map goes along with the cards, its lower buttons with it, and shows nothing of what the app does meanwhile
+    (`HeldPicture`, see "A launched app's picture: no flicker when its size changes").
+- **A launched phone app can share the screen with the map** (`Settings.appsShareScreen`, off at first; a
+  button in the bar changes it while such an app is open). One of the two is big, the other goes on in a card,
+  first among the others, and a tap on it swaps them. The cards go where a 16:9 film in the app stays largest
+  (`planAround`): under it on the F-150 Lightning, where it keeps the screen's whole width, beside it on a
+  wide screen. Under it they are a block when they all fit (`blockPlan`): the picture at the full height, the
+  open cards in one or two lines beside it, the minimized ones as strips below. In one row that scrolls, a
+  card was cut at the screen's edge and a minimized one was too narrow for its words. The runtime keeps the
+  app as it does the navigation app (`CarUiState.launchedToKeep`), so it only gets another surface and another
+  size, and a film plays on: YouTube's session sees no pause in any of the changes. On its card it is laid out
+  as wide as a phone on its side and drawn smaller, only to look at: its buttons would be too small for a
+  finger. YouTube goes to its full-screen player by itself then. The driving rules are the same as when it is
+  big: parked only means that the card says so while driving.
+- **The music card has the cover on top wherever it fits** (`coverHeight`), as wide as the card, and its parts stay
+  together instead of spreading over the height. YouTube's covers are 4:3 or square with a 16:9 film between
+  black bars: cut to a square they lost their sides and kept the bars, so the bars go first (`withoutBars`).
+  A text of two lines gets smaller rather than end a line inside a word (`WholeWords`).
+- **On a wide card the cover is at the end, as high as the card** (`sideCover`): the music in the row above the bar with the others minimized
+  had 700 dp and a cover as small as the minimized card's. A film's is cut at its sides, to a square at most, before the buttons lose
+  their room. Beside one more open card it is smaller, and with three open there is no room for it.
+- **Like and dislike on the wide card** use Android's own rating of a song (`setRating`, `METADATA_KEY_USER_RATING`), not a player's extra buttons,
+  which have other names in each. They show for a player that says it takes them and rates by thumbs, as YouTube Music does; a heart or
+  stars have no dislike. The thumb fills at once and follows what the player says after that (`MediaButtons`). A dislike
+  makes YouTube Music go on to the next song, about a second later.
+- **The weather is asked for again after half a minute** as long as there is none: right after connecting
+  the phone may not say where it is, and the next look was five minutes later.
+
+The weather, calendar and music cards there, and everywhere in a theme with `richCards`, are the
+detailed ones (`RichCards`). Such a style starts with the weather among its cards
+(`DashCard.defaultFor`) until the user chooses. The forecast comes with the current weather, in the one
+request to Open-Meteo there was already, for the same rounded place.
+
+## Nothing is drawn while the car shows its own screen
+
+The encoder was suspended then (the car's radio, the reversing camera), but the car screen went on being drawn for
+nobody: 49 % of a core for AARE alone on a Pixel 9 Pro XL, now 7 %. The virtual display loses its surface for that
+time, which turns it off (`ProjectionDisplay.setSurface`), and a theme's colors stand still (`CarUiState.onCarScreen`). A launched navigation app
+keeps running on its own display, as its voice has to. The first frame after the return is there about 80 ms
+after the car asks for it, 56 ms before.
+
+## Small controls take touches as big ones
+
+What is drawn smaller than the theme's touch target (the bell, a card's minimize button, the hang-up button on a card) takes
+the touches of one that big, around it, where nothing else is touched. `CarTheme` sets it once for the whole car
+screen, as Compose's own minimum is a phone's 48 dp (`CarTouch`), so that nothing has to be drawn larger for it.
+
+## Release builds are shrunk by R8, names kept
+
+AARE uses a small part of Compose's icons, Material and the car app library. Without R8 all of it was in the APK:
+22 MB, now 7, and 60 MB of code, now 8. Measured on a Pixel 9 Pro XL, the first car session after a start: 26 to 56 MB
+less memory, 10 % less CPU right after an update, and the slowest 1 % of the frames 57 instead of 85 ms. What is
+found by name has to be kept in `src/release/keepRules`: helpers started in another process, protobuf's fields
+and the templates car apps send. A new one of these works in a debug build and fails only in a release one. Names are not
+changed (`-dontobfuscate`), so that a stack trace in a report can be read as it is.
+
+## The assistant's light
+
+An assistant that listens shows it as Android Auto's does: a light on the lower edge of its bar, in the theme's
+colors, that breathes while it waits and gets wider and brighter with the voice, and rings around its icon
+(`AssistantLight.kt`). It is calmer while the assistant speaks. Where a car app listens without the bar,
+the voice button has the rings. It moves while driving, which nothing else does by itself: the driver has asked for it, it is
+over in seconds, and it says "speak now" without having to be read. With animations turned off on the phone it is
+there and stands still.
+
+How loud the voice is comes from the microphone's sound that goes through AARE anyway (`VoiceLevel`, one number, nothing is
+kept), measured over the noise of the car, which would otherwise be a voice all the time at 130 km/h. When the
+assistant listens to the phone's own microphone AARE can't hear it, and the light only breathes. The simulator
+plays a sound file as the car's microphone (`--mic FILE`), so that this can be tried without talking to it.
+
+## Media apps that open to Android Auto only
+
+YouTube Music refuses AARE's media browser (`SecurityException: Session rejected the connection request.`): it keeps a
+list of the callers it knows. The screen was an error with a Retry that could not help. What the app shares with the whole phone, its
+media session, is still there with notification access, so AARE plays it through that one
+(`MediaConnection.Status.ControlsOnly`): cover, play, skip, like, shuffle and the queue. Its lists can't be shown; the app itself opens on the
+car screen for them, while parked, as other phone apps do.
+
+- **Starting it from nothing.** An app that isn't running has no active session, and Android refuses it to start playing
+  in the background when it only gets a play button. It may when an app that could do so itself is bound to it, so AARE holds its
+  media service for the ten seconds around the press (`startPlayer`). No Shizuku is needed for it.
+- **No search.** The session says it plays from a search, but YouTube Music answers AARE's with an error ("Requested entity was not found"),
+  with or without the usual extras. The app's own search is the way.
+- **The bar's music button** passes over a player that isn't a media app here, such as a paused YouTube video (`startingMediaApp`).
+
+## A message's banner is for the message
+
+The banner was 60 % of the screen wide, whatever the screen, with its buttons in words: on an upright one (900 dp) nothing was
+left for the message between them. It takes up to 860 dp now where there is less than a wide screen, and what has an icon is
+an icon ("Read aloud", "Mark as read"; the words are read out). A car app's alert and a question ("Call?") keep their words, which say
+what a tap does.
+
+A swipe hides a banner, to a side or up, and takes a line off the notification centre, to a side, with an Undo for five seconds. It does no more than
+that: the message stays unread, and on the phone. A hidden banner is still in the notification centre. How far the finger went decides, not
+how fast (`swipesOff`): a car's touches can come late and all at once.
+
+## A launched app's picture: never a black screen that waits for a touch
+
+A launched navigation app keeps its display while its picture goes from the home screen's map to the full screen and back,
+each with a surface of its own. Three ways left the map black, all seen in a car and then in the simulator:
+
+- **The same size again.** From the app list back to the home screen, the display gets a new surface and no new size. Android 17
+  sends no picture into it until the app draws one, and a map that stands still draws none: black until a touch. The helper makes the
+  display 2 pixels shorter for 100 ms then (`LaunchHostService.resize`), which always brings a picture.
+- **Back before the fade is over.** Home, full screen and home again within the fade: Compose keeps the home screen that was fading
+  out, whose surface was no longer the display's, and the display went on drawing into the one that had left. The surface still there takes
+  the app over now, with a new number (`LaunchModel.hide`).
+- **The display is off.** The app's display is a screen of its own to Android, which turns it off after the phone's screen timeout without a
+  touch. Waze asks for a screen that stays on, but that counts only while Waze is in front. In a drive the phone's call screen came up over
+  it, ten seconds later Android turned the display off, and nothing in the car turned it on: black to the end of the drive, whatever was
+  opened. At a desk the phone's "Stay awake while charging" hides it. The helper holds a wake lock for that display alone, in every drive
+  (`LaunchHostService.holdAwake`), and takes it anew with each surface, which turns on a display that is off all the same. The phone's own
+  screen still goes off as it likes.
+
+`PictureWatch` notes each surface in the connection log ("app picture"): how long its first picture took, or that the screen was black, and
+then it asks for the picture once more. If none comes in three seconds, the app is opened on a new display, once until a picture is seen.
+
+## A launched app's picture: no flicker when its size changes
+
+Folding or opening the cards over the map gives the app's display another size. Filmed frame by frame, that took three steps, each a
+flicker: AARE's view had its new size one or two frames before the display did, so the old picture was stretched and jumped back; then
+Waze was still laid out for the old size, its search box and buttons cut off or not there, for about 100 ms; then Android faded from the
+old layout to the new one, two maps through each other. In two drives with 24 such changes Android was done 180 to 300 ms after it.
+
+So the picture from before the change is kept over the live one for 350 ms and then fades (`HeldPicture`). Meanwhile its edge glides with
+the cards, by the same spring, and it is stretched as far: that is 14 % on the F-150 Lightning, and what lies at an edge stays there, the
+menu on top and the search box above the cards. One that would be stretched to more than one and a half times,
+as YouTube's when it goes from beside the map to the full screen, is cut off instead, or has black around it. Folding
+again before that is over keeps the first picture, as the live one isn't ready.
+
+Not done: leaving the app's display at one size, with the cards over its lower end. Waze doesn't move its search box out of the way (see
+`BehindGlass`).
+
+## A call's screen belongs on the phone
+
+Android opens what comes up by itself on the display touched last. In a drive that is the car's, so the phone's call screen or an alarm
+covered Waze. The helper moves such a screen to the phone (`LaunchHostService.sendToPhone`): one of another app, over the app the driver
+opened, that is made to show over the lock screen or to turn the screen on. What the driver opens from the app itself, such as a link,
+stays with it. Calling apps that set this only while they run are not recognized; their screen stays in the car.
+
+Not done: a display that never takes the focus (`OWN_FOCUS` with `STEAL_TOP_FOCUS_DISABLED`). Android then opens these screens on the phone
+by itself, but the car's on-screen keyboard no longer comes up in the app: no search in Waze.
+
+## The connection log tells what was heard
+
+An app can say it plays and be silent: Android 17 mutes one that plays from the background, above all with its battery use set to
+"Restricted". The player's state doesn't show it, only the sound that goes to the car does, so `PlayWatch` compares the two
+("music:" lines) and says whether the phone is locked and the app restricted. AARE changes neither: they are the owner's settings.
+`AfterDrive` follows the phone's sound for five minutes once the car has gone, a line at each change: where it goes, how loud, what plays.
+Apps are named by package, and never what they play. What another Bluetooth device repeats all day is noted once (`DiagLog.addOnce`),
+and each connection begins with a line of its own.
+
+## Music that starts again too soon on a Ford
+
+A Ford F-150 Lightning (SYNC 4, wireless) took some music streams at a sixth of their speed: 3.9 messages acked a second where 23.4
+were due, to the end of the stream, 97 s in one case. Next to nothing is heard then, while the phone sees a stream that runs. In one
+drive's log the four slow streams were the ones that began 0.2 to 2.4 s after the last one had ended; from 5.7 s on all were fine. Two things
+follow, for its rule in vehicles.json (`musicRestSeconds`): the stream stays open through 30 s of silence, not 3, so an ordinary pause opens
+no new one; and a new one waits until 6 s after the last. Prompts never wait: a voice that comes late is of no use, and no slow one was seen.
+
+`SlowTake` finds a car like it without a rule: two windows of 3 s in a row with some acks, but less than half of those due. A stalled Wi-Fi
+link looks different: none for a while, then all at once. The stream is closed then and a new one opened after the rest, three times at most.
+
+The simulator does the same with `--slow-restart 3000`, and prints how much of the music a driver would hear.
+
+## AARE stays connected to the player
+
+Android 17 mutes an app that plays from the background, unless something that may be heard is connected to it. AARE connected to the
+player's media service only to start it, for 10 s, and 5 s after that Android muted it: the first minutes of a drive with the phone in a
+pocket were silent, until another app happened to connect. `PlayerHold` keeps that connection for as long as the car controls that player,
+also while it is paused, and asks nothing over it. That makes the silences go, and with them the streams that start again too soon.
+
+## A launched app's layout stays in the car
+
+An app says in its manifest which changes it sees to itself. YouTube and YouTube Music name the density among them, so Android doesn't build
+their screens anew when they go from the car's display to the phone's, and they don't do it all themselves either: on the phone after a
+drive, they had a tiny player, tiny tabs and buttons cut in half until closed. For such an app the car's display is made with the
+flag that closes its apps when it goes; its service, and so the music, runs on. Opened on the phone during the drive, it is started
+anew there (`TaskMoves`). Waze doesn't name the density: Android rebuilds it, and it moves to the phone as it is.
+
+## Music comes back by itself after a call
+
+On a call Android takes the sound from the player first: YouTube Music paused itself, and the car said LOSS_TRANSIENT 0.6 to 1.1 s
+later. AARE then sent it a pause of its own. A player that Android paused plays on when it gets the sound back; one that was told to pause
+doesn't, so the music stayed silent after a call until the driver pressed play. Tried on a Pixel with the sound taken for 4 s: without the
+pause YouTube Music plays again within 0.1 s, also when it is taken again 0.4 s later (a redial); with it, never.
+
+So a player that is paused already when the car takes the sound for a moment is left alone (`CarSession.pausesOnCarLoss`). Two pauses stay:
+when the car takes it for good (the radio), and when the drive ends during the call, or the music would start on the phone's speaker.
+
+## Warming an electric car's battery
+
+Android Auto has no message that asks a car to warm its battery. A car does it by itself on the way to a fast charger, and learns of
+that charger from the navigation. Owners of an F-150 Lightning saw the battery heater start within seconds of adding a charger to the
+Google Maps route and stop when it was removed.
+
+What Google Maps says was recorded from the official Android Auto (18.3, Maps 26.50) connected to the desktop head unit, which stood in
+for the truck: `--car ford-15.5` with a Lightning's own energy model (`--energy-model`), `--record`, and `--hu-cert` with a certificate the
+official app accepts. Maps asks for the energy model (sensor 23) as it opens and from then on shows the charge left at every place. While
+a route is only looked at it sends nothing. From Start on, in this order:
+
+- NAV_FOCUS_REQUEST projected, then NAVIGATION_STATUS active;
+- every second NAVIGATION_STATE (0x8006) and NAVIGATION_CURRENT_POSITION (0x8007), also when nothing changed;
+- in the state one step (DEPART, the same text as `road` and as `cue`) and the destinations; a charger among them has
+  `charging_station_details`: the charge to leave with in Wh, the charger's power in W, the charging time in s;
+- in the position the distance, arrival time and seconds to the next stop only, and "0" m to the step while the car stands.
+
+A charger that is where the route ends had the charge on arrival and -1 for the time: 67473 Wh, 160000 W, -1 with the battery at 74%;
+17575 Wh, 160000 W, -1 at 20%. A long route had its planned stops one after the other, 48967 Wh, 90000 W, 1258 s and 67466 Wh, 360000 W,
+2056 s, and then the destination without details. At the end: status inactive, nav focus native. No other message goes with a charger:
+the energy forecast (0x8008) is for protocol 5.1 and later, and Maps counted none sent.
+
+"Warm up the battery" (`BatteryWarmUp`) says the same, field by field, for a charger where the route ends: 350 kW, 20 km and 15 minutes
+away, every second, never nearer. The running guidance keeps its turns; only the next stop's distance is the made-up one. The switch shows
+for an electric car on protocol 1.6 or later. It ends by itself after 45 minutes or below 15% of charge, as the heater runs from the
+battery, and it is never on by itself. Whether the car warms is up to the car, and it doesn't say: the connection log gets the battery's
+temperature and charge every 20 s for two minutes and then every two minutes, from a car that gives them, and the recording below has the
+car's own messages before and after.
+
+As long as it is on, the bar has an amber badge (`CarBatteryChip`), in every layout and whatever the user chose for the bar: it takes energy
+for up to 45 minutes, and the panel with its button is closed again by then. The badge glows three times as it starts and then stands still:
+an animation without an end would have the whole picture drawn, encoded and sent for as long. It has no flame, which on a battery reads as
+a fault. It says that warming was asked for, not that the car does it.
+
+The battery's temperature can be in the bar by itself too ("Car battery temperature" among the bar's widgets, say in the clock's place). It
+is a field of the energy model that a car may leave out, and an F-150 Lightning does, on the road too. So without it the clock is there
+instead (`withCarBattery`): whoever took the clock out for it isn't left with neither.
+
+## A recording of what the car sends
+
+The connection log names what a car offers and leaves out the values, because people post it. To learn what a car really gives (the F-150
+Lightning sends an energy model with dozens of values, and trailer data nobody has described), "Record the car's data" (`CarRecorder`)
+writes the messages themselves to files. They hold the car's position, so they stay on the phone, and what is secret or about people
+(Wi-Fi, Bluetooth, calls, what plays) is written without its content. The first connection of a recording also asks for the sensors the
+car doesn't list. Only the first of each car: should one end the session over such a request, the next connection doesn't repeat it.
+
+## The panel behind the bell
+
+The bell opened the notifications as a page of their own, in place of the map. Now it brings up a panel from the bar (`ControlPanel`) with
+two tabs: the user's buttons, and the same notifications. It opens at the notifications if there are new ones, which is what the bell's
+number says, else at the buttons; both tabs are of one height, so that nothing moves under the finger. The map goes on above it, and a launched navigation app keeps its picture, as
+nothing about it changes. The bell again, a tap beside the panel, its line, a swipe down on that or Back put it away; going to another
+screen does too. The Notifications app in the grid still is a page, with the same content.
+
+A button is an entry of `PanelButton` and what it does (`host/PanelControls.kt`); each of the user's home actions is one as well. The user
+chooses and sorts them in the panel or on the phone (`Settings.panelButtons`, null as long as it is the usual set, so that this gets what
+later versions add). A button that could do nothing now is left out rather than shown grey: the battery warm-up without an electric car that
+takes a charging stop, Do Not Disturb without the access to it. Passenger mode is there to be chosen, but not in the usual set: it lifts
+the driving restrictions. Choosing isn't possible while they apply.
+
+What Android Auto gives no message for can't be a button: climate, locks, one pedal drive. A car would have to offer the car control
+service, and the F-150 Lightning doesn't.
+
+## A launched app gets every finger
+
+A launched app got the first finger only, so a map in it could be zoomed with its buttons and not with two fingers. `Fingers` now turns what
+the car reports into Android's touch events with all fingers in each, and the helper gets them as they are (`ILaunchHost.touch`): a finger's
+id stays its own while it is down, and what isn't a valid sequence is dropped in `HelperInput`, since the helper runs with the shell's
+rights. Whether a car reports a second finger at all is up to the car (an F-150 Lightning's SYNC 4 does): the connection log says so once,
+with the first touch of several.
+
+## The car info card
+
+"Car health" listed a fixed handful of values as rows of text. It is "Car info" now (`CarInfo`): everything Android Auto has a sensor for and
+the OBD2 adapter reads, each with an icon, of which the user chooses what is shown and in what order, on the car's screen (a tap on the
+card while parked, or the settings) or on the phone. What the car doesn't send takes no room, so the usual set can hold an electric car's
+values and a petrol car's at once. The choice says of each what it stands at, or that the car hasn't sent it. The picture is drawn again at
+most twice a second: some sensors report far more often, and each time the car gets a new frame.
+
+No car sends the power it uses. `EnergyMeter` works it out from the energy that is left in the battery, over the last 20 seconds, and the
+consumption from that and the speed. It counts from one change of the level to another, never from in between: a level that is given in
+steps of 100 Wh would else read as nothing, and then as a jump. Energy that comes back on the road counts against the drive; what comes in
+while standing is a charger's and doesn't. Below 2 km the consumption isn't shown, it would only be the start's.
+
+## What a car doesn't know yet
+
+A recorded drive of an F-150 Lightning showed that a car may say things it doesn't know. It answers the first request with a stand-in, a
+battery at 94%. Seven seconds later the level has no value, and the gauge (sensor 6) says 0% and 0 km without its low battery warning. The
+range came after 80 seconds and the level after 130, a minute after it drove off. When it is switched off it says 87 °C outside, the byte
+254 for "unknown". Taken at their word these gave a card with an empty battery, 39 kWh used in 20 km, a warm-up that refused to start and
+car apps that were told of 0%. So `CarData` leaves out what can't be meant: nothing left without the warning, a level without a value, a
+temperature no battery or air has, and the first energy model's level until a different one or 15 seconds have borne it out (the same again
+may be the stand-in repeated). The card says "–%" and that it waits for the car. An older value would be there at once, but be wrong after
+every charge.
+
+The Lightning also knows its level only to half a percent, and sends that as Wh of what a full battery holds just then, 112 kWh of the
+131 it was sold with on a day of 4 °C. The level wavers by a step and climbs by several in the first minutes on the road. Counted in Wh over
+20 seconds that was charging at 100 kW and more while driving. `EnergyMeter` tells such a car by its levels, which are all whole half
+percents, and counts in those: a step back is ignored, a climb on the road isn't charging, and the use is counted from the highest level.
+The power is then the average over the last few steps, some minutes, called so on the card, and goes down while no step comes. What is left
+is shown without "of 112 kWh", which reads as the battery's size. The simulator does all of this with `--battery-after SECS`.

@@ -61,8 +61,14 @@ import kotlinx.coroutines.delay
 import net.prototux.aare.R
 import net.prototux.aare.ui.car.CarFocusVisibility
 import net.prototux.aare.ui.car.LocalInSplitPane
+import net.prototux.aare.ui.car.LocalMapRoom
+import net.prototux.aare.ui.theme.ButtonText
 import net.prototux.aare.ui.theme.OverMap
+import net.prototux.aare.host.templates.ActionLook
+import net.prototux.aare.host.templates.ActionView
+import net.prototux.aare.host.templates.CarIconView
 import net.prototux.aare.host.templates.LocalCompactMap
+import net.prototux.aare.host.templates.LocalTemplateHost
 import net.prototux.aare.host.templates.RenderTemplate
 import net.prototux.aare.host.templates.TemplateHost
 import net.prototux.aare.ui.car.LocalCardOutline
@@ -118,7 +124,9 @@ fun CarAppScreen(conn: CarAppConnection, runtime: CarRuntime, modifier: Modifier
                     }
                 }
                 // A focus group: hasFocus is any item's, and the entry lands on the first one.
-                Box(Modifier.fillMaxSize().focusRequester(entry).onFocusChanged {
+                // On a map under floating cards: its next turn, and what it takes for its visible area, beside them.
+                val room = LocalMapRoom.current?.takeIf { compact }
+                Box(Modifier.fillMaxSize().let { if (room == null) it else it.padding(end = room.right, bottom = room.bottom) }.focusRequester(entry).onFocusChanged {
                     focus.held = it.hasFocus
                     if (it.hasFocus) focus.wantedAt = 0L
                 }.focusGroup()) {
@@ -135,7 +143,9 @@ fun CarAppScreen(conn: CarAppConnection, runtime: CarRuntime, modifier: Modifier
             val card = LocalCardOutline.current
             Box(Modifier.fillMaxSize().carClickable(card ?: RectangleShape, card = card != null, onClick = onOpen))
         }
-        conn.alert?.let { OverMap { AlertCard(it, conn, host, Modifier.align(Alignment.TopCenter)) } }
+        conn.alert?.let {
+            OverMap { CompositionLocalProvider(LocalTemplateHost provides host) { AlertCard(it, conn, host, Modifier.align(Alignment.TopCenter)) } }
+        }
     }
 }
 
@@ -168,9 +178,9 @@ private fun AppMessage(conn: CarAppConnection, message: String?, retry: (() -> U
             Text(message, style = MaterialTheme.typography.bodyLarge, textAlign = TextAlign.Center, modifier = Modifier.widthIn(max = 560.dp))
             if (retry != null) {
                 Spacer(Modifier.height(20.dp))
-                Text(
-                    stringResource(R.string.common_try_again), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onPrimary,
-                    modifier = Modifier.clip(MaterialTheme.shapes.extraLarge).background(MaterialTheme.colorScheme.primary)
+                ButtonText(
+                    stringResource(R.string.common_try_again), MaterialTheme.typography.labelLarge, MaterialTheme.colorScheme.onPrimary,
+                    Modifier.clip(MaterialTheme.shapes.extraLarge).background(MaterialTheme.colorScheme.primary)
                         .carClickable(MaterialTheme.shapes.extraLarge, onClick = retry).padding(horizontal = 32.dp, vertical = 18.dp),
                 )
             }
@@ -193,7 +203,7 @@ private fun AlertCard(alert: Alert, conn: CarAppConnection, host: TemplateHost, 
             .background(MaterialTheme.colorScheme.surfaceContainerHighest).padding(20.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            alert.icon?.let { icon -> host.loadIcon(icon, 96)?.let { Image(it, null, Modifier.size(48.dp)); Spacer(Modifier.width(16.dp)) } }
+            alert.icon?.let { CarIconView(it, 48.dp); Spacer(Modifier.width(16.dp)) }
             Column(Modifier.weight(1f)) {
                 Text(alert.title.toString(), style = MaterialTheme.typography.titleMedium)
                 alert.subtitle?.let { Text(it.toString(), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
@@ -202,16 +212,7 @@ private fun AlertCard(alert: Alert, conn: CarAppConnection, host: TemplateHost, 
         if (alert.actions.isNotEmpty()) {
             Spacer(Modifier.height(16.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                alert.actions.forEach { action ->
-                    Text(
-                        action.title?.toString() ?: stringResource(R.string.common_ok), style = MaterialTheme.typography.labelLarge,
-                        modifier = Modifier.clip(MaterialTheme.shapes.large).background(MaterialTheme.colorScheme.secondaryContainer)
-                            .carClickable(MaterialTheme.shapes.large) {
-                                runCatching { action.onClickDelegate?.sendClick(host.done) }
-                                conn.dismissAlert()
-                            }.padding(horizontal = 28.dp, vertical = 16.dp),
-                    )
-                }
+                alert.actions.forEachIndexed { i, action -> ActionView(action, ActionLook.Alert, beside = i > 0, afterClick = conn::dismissAlert) }
             }
         }
     }

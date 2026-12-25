@@ -34,6 +34,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Density
 import androidx.compose.foundation.focusable
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -45,11 +49,14 @@ import androidx.compose.ui.input.key.type
 import androidx.core.content.ContextCompat
 import androidx.core.graphics.drawable.toBitmap
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import net.prototux.aare.ui.car.NoticeAction
 import net.prototux.aare.ui.theme.OverMap
 import net.prototux.aare.DiagLog
 import net.prototux.aare.R
@@ -63,12 +70,14 @@ import net.prototux.aare.home.HomeAction
 import net.prototux.aare.home.HomeHub
 import net.prototux.aare.car.LightSensorFeed
 import net.prototux.aare.media.MediaHub
-import net.prototux.aare.media.pickDefaultMediaApp
+import net.prototux.aare.media.SongRating
+import net.prototux.aare.media.startingMediaApp
 import net.prototux.aare.mirror.MirrorScreen
 import net.prototux.aare.notify.CarNotificationListener
 import net.prototux.aare.notify.MessagingScreen
 import net.prototux.aare.privileged.Privileged
 import net.prototux.aare.launch.AppLauncher
+import net.prototux.aare.launch.LaunchedApp
 import net.prototux.aare.launch.StandaloneDisplay
 import net.prototux.aare.launch.isNavigationApp
 import net.prototux.aare.launch.isStandaloneNavigation
@@ -80,6 +89,7 @@ import net.prototux.aare.ui.car.BrowserScreen
 import net.prototux.aare.ui.car.CarActions
 import net.prototux.aare.ui.car.CarAppEntry
 import net.prototux.aare.ui.car.HISTORY_MAX
+import net.prototux.aare.ui.car.CarInfo
 import net.prototux.aare.ui.car.CarAppKind
 import net.prototux.aare.ui.car.CarCall
 import net.prototux.aare.ui.car.CarLayout
@@ -87,6 +97,8 @@ import net.prototux.aare.ui.car.CarNotice
 import net.prototux.aare.ui.car.CarPane
 import net.prototux.aare.ui.car.CarScreen
 import net.prototux.aare.ui.car.CarSettingsScreen
+import net.prototux.aare.ui.car.NotificationsPage
+import net.prototux.aare.ui.car.PanelTab
 import net.prototux.aare.ui.car.CarShell
 import net.prototux.aare.ui.car.DashCardHooks
 import net.prototux.aare.ui.car.QueueTrack
@@ -95,13 +107,15 @@ import net.prototux.aare.ui.car.DashLayoutStore
 import net.prototux.aare.ui.car.headUnitKey
 import net.prototux.aare.ui.car.LocalMediaCardBackdrop
 import net.prototux.aare.ui.car.CarUiState
+import net.prototux.aare.ui.car.MinimizeButton
 import net.prototux.aare.ui.car.barHideable
 import net.prototux.aare.ui.car.DashCard
 import net.prototux.aare.ui.car.HomeButton
 import net.prototux.aare.ui.car.HomeScreen
 import net.prototux.aare.ui.car.HomeTileUi
 import net.prototux.aare.ui.car.HomeUi
-import net.prototux.aare.ui.car.NotificationsScreen
+import net.prototux.aare.ui.car.ControlPanel
+import net.prototux.aare.ui.car.buttons
 import net.prototux.aare.ui.car.NowPlaying
 import net.prototux.aare.ui.car.RailWidget
 import net.prototux.aare.ui.car.orderKey
@@ -109,12 +123,15 @@ import net.prototux.aare.ui.car.CarDataScreen
 import net.prototux.aare.ui.car.MediaVideoScreen
 import net.prototux.aare.ui.car.PhoneScreen
 import net.prototux.aare.ui.car.StandaloneAppScreen
+import net.prototux.aare.ui.car.StandaloneMapCard
+import net.prototux.aare.ui.car.StandaloneOnCard
 import net.prototux.aare.ui.car.backClosesPane
 import net.prototux.aare.ui.car.canOpenBeside
 import net.prototux.aare.ui.car.leftAlone
 import net.prototux.aare.ui.car.messageApp
 import net.prototux.aare.ui.car.openInPanes
 import net.prototux.aare.ui.car.snapSplitRatio
+import net.prototux.aare.ui.car.withoutBars
 import net.prototux.aare.ui.theme.CarControlSize
 import net.prototux.aare.ui.theme.CarTextSize
 import net.prototux.aare.ui.theme.CarTheme
@@ -122,6 +139,7 @@ import net.prototux.aare.ui.theme.CarThemes
 import net.prototux.aare.ui.theme.LocalCarControlScale
 import net.prototux.aare.ui.theme.forPhone
 import net.prototux.aare.ui.theme.withAccent
+import net.prototux.aare.ui.theme.withOnePane
 
 /**
  * Everything on the car screen that doesn't depend on how it reaches the car: the app list,
@@ -236,7 +254,7 @@ class CarRuntime(
                     notice(context.getString(R.string.notif_calling_title, number), context.getString(R.string.notif_asked_by, from.info.label))
                     showApp(PHONE_ID)
                 }
-                else -> notice(context.getString(R.string.notif_call_confirm_title, number), context.getString(R.string.notif_asked_by, from.info.label), durationMs = 10_000, actions = listOf(context.getString(R.string.common_call) to {
+                else -> notice(context.getString(R.string.notif_call_confirm_title, number), context.getString(R.string.notif_asked_by, from.info.label), durationMs = 10_000, actions = listOf(NoticeAction(context.getString(R.string.common_call)) {
                     Calls.place(context, number)
                     showApp(PHONE_ID)
                 }))
@@ -371,7 +389,8 @@ class CarRuntime(
         if (shows(id)) return
         val duration = alert.durationMillis.takeIf { it > 0 } ?: ALERT_NOTICE_MS
         val actions = alert.actions.take(2).map { action ->
-            (action.title?.toString() ?: context.getString(R.string.common_ok)) to { app.alertAction(alert, action) }
+            NoticeAction(action.title?.toString() ?: context.getString(R.string.common_ok),
+                picture = if (action.title != null) null else action.icon?.let { icons.load(it, 96, app.info.packageName) }) { app.alertAction(alert, action) }
         }
         val n = CarNotice("n${++noticeSeq}", alert.title.toString(), alert.subtitle?.toString().orEmpty(), app.info.icon, actions)
         ui.notices.add(n)
@@ -433,6 +452,17 @@ class CarRuntime(
         applyScreenSettings()
     }
 
+    /** The car is moving by its speed, whatever it says itself: see [net.prototux.aare.car.MovingBySpeed]. */
+    private var carMoving = false
+
+    fun carMoving(moving: Boolean) {
+        carMoving = moving
+        applyScreenSettings()
+    }
+
+    /** Whether a speed would change anything: the limits aren't on already, nor lifted by passenger mode. */
+    val speedDecidesLimits: Boolean get() = !carDriving && !settings.ignoreDriving
+
     /** The car's day/night signal changed. */
     fun carNightMode(night: Boolean) {
         carNight = night
@@ -456,7 +486,7 @@ class CarRuntime(
         }
         val position = settings.railPosition
         // Passenger mode lifts the driving restrictions (keyboard, list lengths, phone screen).
-        val restricted = carDriving && !settings.ignoreDriving
+        val restricted = (carDriving || carMoving) && !settings.ignoreDriving
         val changed = ui.drivingRestricted != restricted
         ui.drivingRestricted = restricted
         // A phone assistant shown through the launcher is parked only, like other launched apps.
@@ -464,7 +494,7 @@ class CarRuntime(
         // The Cockpit's track pages (timed runs, lap timer, dyno) are parked only too.
         net.prototux.aare.obdapp.ObdApp.trackAllowed = !ui.drivingRestricted
         if (changed) onDrivingRestricted?.invoke()
-        ui.theme = CarThemes.byId(settings.carThemeId).forPhone(context).withAccent(settings.carAccent, context)
+        ui.theme = CarThemes.byId(settings.carThemeId).forPhone(context).withAccent(settings.carAccent, context).withOnePane(settings.onePane)
         ui.layout = CarLayout.byId(settings.carLayoutId)
         ui.textScale = CarTextSize.byId(settings.carTextSize).fontScale
         ui.controlScale = CarControlSize.byId(settings.carControlSize).scale
@@ -474,6 +504,15 @@ class CarRuntime(
         // Shown again for good (setting off, or driving): the next time it hides, it starts hidden.
         if (!ui.barHideable) ui.barRevealed = false
         ui.dashboardCards = DashCard.parse(settings.dashboardCards)
+        ui.minimizedCards = settings.minimizedCards
+        ui.minimizedBefore = settings.minimizedBefore
+        ui.minimizeButton = MinimizeButton.byId(settings.minimizeButton)
+        val shares = settings.appsShareScreen && ui.layout.floats
+        if (shares != ui.sharesScreen) {
+            ui.sharesScreen = shares
+            // The app on screen now, but none from earlier: that one has ended.
+            ui.sharingAppId = ui.app((ui.screen as? CarScreen.App)?.appId)?.takeIf { shares && ui.canShare(it) }?.id
+        }
         ui.dashboardMapBig = settings.dashboardMapBig
         ui.dashLayouts = DashLayoutStore.fromJson(settings.dashboardLayouts)
         ui.dashboardCustom = settings.dashboardCustom
@@ -482,10 +521,11 @@ class CarRuntime(
         applyClockFace(settings.clockFace)
         // Driving without Passenger mode: no layout editing.
         // The classic style has no dashboard to edit.
-        if (ui.drivingRestricted || ui.layout == CarLayout.CLASSIC) ui.editingLayout = false
+        if (ui.drivingRestricted || ui.layout == CarLayout.CLASSIC || ui.layout.floats) ui.editingLayout = false
         ui.weatherInBar = settings.showWeather
         ui.chrome = CarChrome.shown(settings.carChrome, headUnitChrome)
         ui.railWidgets = RailWidget.parse(settings.railWidgets)
+        ui.carInfo = CarInfo.parse(settings.carInfo)
         ui.railApps = settings.railApps
         ui.compactRail = settings.compactRail
         ui.railSpacing = settings.railSpacing
@@ -509,7 +549,7 @@ class CarRuntime(
         ui.splitScreenSetting = settings.splitScreen
         // Turned off (or switched to a layout split doesn't support): close an active split rather
         // than leave a pane the setting no longer allows opening another one into.
-        if (!ui.splitScreenSetting || ui.layout != CarLayout.TASKBAR) ui.secondaryAppId = null
+        if (!ui.splitScreenSetting || (ui.layout != CarLayout.TASKBAR && !ui.layout.floats)) ui.secondaryAppId = null
     }
 
     private var clockFaceId: String? = null
@@ -550,8 +590,8 @@ class CarRuntime(
 
     private val settingsListener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
         when (key) {
-            "car_theme", "rail_position", "style_theme", "style_layout", "style_accent", "dark_bar", "hide_bar", "bar_button_x", "bar_button_y", "dashboard_cards", "dashboard_map_big", "dashboard_layouts", "dashboard_custom", "dashboard_take_turns", "dashboard_rotate_seconds", "clock_face", "show_weather", "car_chrome", "ignore_driving",
-            "car_text_size", "car_control_size", "night_source", "assistant_stop", "rail_apps", "compact_rail", "rail_spacing", "rail_widgets", "split_screen" -> main.post { applyScreenSettings() }
+            "car_theme", "rail_position", "style_theme", "style_layout", "style_accent", "style_one_pane", "dark_bar", "hide_bar", "bar_button_x", "bar_button_y", "dashboard_cards", "dashboard_minimized", "minimize_button", "apps_share_screen", "dashboard_map_big", "dashboard_layouts", "dashboard_custom", "dashboard_take_turns", "dashboard_rotate_seconds", "clock_face", "show_weather", "car_chrome", "ignore_driving",
+            "car_text_size", "car_control_size", "night_source", "assistant_stop", "rail_apps", "compact_rail", "rail_spacing", "rail_widgets", "car_info", "split_screen" -> main.post { applyScreenSettings() }
             "wallpaper" -> main.post { ui.wallpaper = ""; applyScreenSettings() }
             // Apps shown or hidden from the phone: update the car's app list now.
             "hidden_apps", "phone_screen", "assistant_pkg", "app_order", "standalone_driving_rules",
@@ -608,6 +648,15 @@ class CarRuntime(
             snapshotFlow { if (ui.drivingRestricted) parkedOnlyPackages() else emptySet() }
                 .collect { playbackGuard.keepPaused(it) }
         }
+        // Not in the phone's preview: the car session, if any, has the app on its own display.
+        ui.launchedMapOnDashboard = primary
+        // A launched navigation app that is no longer the car's, nor on screen, gives up its display;
+        // so does any other that is on no card either.
+        scope.launch {
+            snapshotFlow { ui.launchedToKeep }.collect { keep ->
+                (launchedApps.keys - keep).forEach { launchedApps.remove(it)?.release() }
+            }
+        }
         scope.launch { watchDashboardInfo() }
         // The user's cards: read once, then followed as they're imported or deleted on the phone.
         scope.launch {
@@ -627,12 +676,14 @@ class CarRuntime(
             media.queue.collect { q -> ui.mediaQueue = q.map { QueueTrack(it.id, it.title, it.subtitle, it.current) } }
         }
         scope.launch {
+            var cover: Pair<Bitmap, Bitmap>? = null
             media.playback.collectLatest { p ->
+                val art = p?.art?.let { art -> cover?.takeIf { it.first === art }?.second ?: withContext(Dispatchers.Default) { withoutBars(art) }.also { cover = art to it } }
                 ui.nowPlaying = p?.let {
                     NowPlaying(mediaId(it.packageName), it.title, listOf(it.artist, it.album).filter { s -> s.isNotBlank() }.joinToString(" · "),
-                        it.art, it.playing, it.positionMs, it.durationMs, it.sampledAtMs)
+                        art, it.playing, it.positionMs, it.durationMs, it.sampledAtMs, it.rating)
                 }
-                if (p != null && ui.activeMediaAppId == null) ui.activeMediaAppId = mediaId(p.packageName)
+                if (p != null && ui.activeMediaAppId == null) ui.activeMediaAppId = ui.app(mediaId(p.packageName))?.id
             }
         }
     }
@@ -655,6 +706,8 @@ class CarRuntime(
         finished.clear()
         clusterConnections.values.forEach { it.release() }
         clusterConnections.clear()
+        launchedApps.values.forEach { it.release() }
+        launchedApps.clear()
         if (ownsMedia) media.release()
     }
 
@@ -771,16 +824,13 @@ class CarRuntime(
             ui.activeNavAppId = (nav.firstOrNull { it.packageName == settings.lastNavApp } ?: nav.singleOrNull())?.id
         }
         if (ui.activeMediaAppId == null) {
-            val mediaEntries = entries.filter { it.kind == CarAppKind.MEDIA }
-            val lastPicked = mediaEntries.firstOrNull { it.packageName == settings.lastMediaApp }
-            // Only when the user never chose one and nothing is already playing: don't fight the
-            // "what's playing" pick (set elsewhere as playback starts) or override a real choice.
-            val fallback = if (lastPicked == null && settings.lastMediaApp == null && media.playback.value == null)
-                pickDefaultMediaApp(mediaEntries.map { it.packageName })?.let { pkg -> mediaEntries.firstOrNull { it.packageName == pkg } }
-            else null
-            ui.activeMediaAppId = (lastPicked ?: fallback)?.id
+            val installed = entries.filter { it.kind == CarAppKind.MEDIA }.map { it.packageName }
+            ui.activeMediaAppId = startingMediaApp(installed, media.playback.value?.packageName, settings.lastMediaApp)?.let(::mediaId)
         }
     }
+
+    /** How many events to read: the setting's, and enough for a detailed calendar card's agenda. */
+    private fun agendaCount() = if (ui.theme.richCards || ui.layout.floats) maxOf(settings.calendarAgendaCount, 4) else settings.calendarAgendaCount
 
     /** The weather (every 30 minutes) and the next calendar event (every 5), for the rail and the dashboard. */
     private suspend fun watchDashboardInfo() {
@@ -796,15 +846,16 @@ class CarRuntime(
                 }
             }
             ui.nextEvents = if (calendarWanted())
-                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { DashboardInfo.nextEvents(context, settings.calendarAgendaCount) } else emptyList()
+                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { DashboardInfo.nextEvents(context, agendaCount()) } else emptyList()
             // Nothing in the next 12 hours: a week ahead, for a card kept on screen when empty. An
             // agenda (more than one event) already looks a week ahead.
-            ui.laterEvents = if (ui.nextEvents.isNotEmpty() || settings.calendarAgendaCount > 1 || !ui.dashboardUses(DashCard.CALENDAR)) emptyList()
+            ui.laterEvents = if (ui.nextEvents.isNotEmpty() || agendaCount() > 1 || !ui.dashboardUses(DashCard.CALENDAR)) emptyList()
                 else kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { DashboardInfo.nextEvents(context, 1, weekAhead = true) }
-            // Every 5 minutes, or sooner when a layout starts (or stops) showing the weather or the calendar.
-            val uses = { weatherWanted() to calendarWanted() }
+            // Every 5 minutes, or sooner when a layout starts (or stops) showing the weather or the calendar, and
+            // while there is no weather yet: right after connecting the phone may not know where it is.
+            val uses = { listOf(weatherWanted(), calendarWanted(), agendaCount()) }
             val before = uses()
-            kotlinx.coroutines.withTimeoutOrNull(5 * 60_000L) {
+            kotlinx.coroutines.withTimeoutOrNull(if (weatherWanted() && ui.weather == null) 30_000L else 5 * 60_000L) {
                 androidx.compose.runtime.snapshotFlow(uses).first { it != before }
             }
         }
@@ -819,7 +870,7 @@ class CarRuntime(
             var hadContent = HomeHub.config.value.hasContent
             combine(HomeHub.config, HomeHub.values, HomeHub.running) { c, v, r -> Triple(c, v, r) }.collect { (c, values, busy) ->
                 ui.home = if (!c.enabled) HomeUi() else HomeUi(
-                    buttons = c.actions.map { HomeButton(it.id, it.name.ifBlank { "?" }, it.confirm, it.onCard, it.id in busy) },
+                    buttons = c.buttons(busy),
                     tiles = c.tiles.map { t -> values[t.id].let { HomeTileUi(t.id, t.name, it?.text, t.unit, it?.failed == true) } },
                 )
                 if (c.hasContent != hadContent) { hadContent = c.hasContent; refreshApps() }
@@ -842,7 +893,7 @@ class CarRuntime(
      */
     private fun homeArrival(action: HomeAction) {
         notice(context.getString(R.string.home_arrival_title), context.getString(R.string.home_confirm_question, action.name), durationMs = 30_000,
-            actions = listOf(context.getString(R.string.home_confirm_run) to { runHome(action) }))
+            actions = listOf(NoticeAction(context.getString(R.string.home_confirm_run)) { runHome(action) }))
     }
 
     /** Navigates to [place] in the car's navigation app (geo: query), or false without one. */
@@ -876,6 +927,17 @@ class CarRuntime(
      * app's display once it's up (see StandaloneAppScreen). Main thread.
      */
     val standaloneViews = mutableStateMapOf<String, String>()
+
+    /**
+     * The launched apps running that are shown in more than one place, by package, whether or not they
+     * are on screen: a card and the full screen show the same one. Main thread.
+     */
+    private val launchedApps = HashMap<String, LaunchedApp>()
+
+    /** [packageName]'s running app, made by the first screen to show it. See [CarUiState.launchedToKeep] for how long it lasts. */
+    private fun launchedApp(packageName: String): LaunchedApp = launchedApps.getOrPut(packageName) {
+        LaunchedApp.open(context, AppLauncher.appKey(packageName), packageName, ::noticeDestinationNotOpened)
+    }
 
     /** Opens the launched phone app [entry] full screen and has it open [uri] there. */
     private fun viewStandalone(entry: CarAppEntry, uri: String) {
@@ -917,7 +979,7 @@ class CarRuntime(
                 DiagLog.add(line)
                 return@launch
             }
-            if (media.playback.value?.playing != true) media.playPause()
+            if (media.playback.value?.playWanted != true) media.playSelected()
         }
     }
 
@@ -993,10 +1055,11 @@ class CarRuntime(
     }
 
     /** Keeps a notification (a message) for the notification centre. */
-    fun remember(title: String, text: String, icon: Bitmap?, actions: List<Pair<String, () -> Unit>>, source: String? = null, open: (() -> Unit)? = null) {
+    fun remember(title: String, text: String, icon: Bitmap?, actions: List<NoticeAction>, source: String? = null, open: (() -> Unit)? = null) {
         ui.history.add(0, CarNotice("h${++noticeSeq}", title, text, icon, actions, message = source != null, source = source, open = open))
         while (ui.history.size > HISTORY_MAX) ui.history.removeAt(ui.history.lastIndex)
-        if ((ui.screen as? CarScreen.App)?.appId != NOTIFICATIONS_ID) ui.unseen++
+        val seen = if (ui.panelOpen) ui.panelTab == PanelTab.NOTIFICATIONS else ui.screen == CarScreen.App(NOTIFICATIONS_ID)
+        if (!seen) ui.unseen++
     }
 
     /** The phone notification [source] was read or removed: drop its entries from the notification centre. */
@@ -1007,7 +1070,7 @@ class CarRuntime(
         ui.notices.removeAll { it.source == source }
     }
 
-    fun notice(title: String, text: String, icon: Bitmap? = null, durationMs: Long = 4_000, actions: List<Pair<String, () -> Unit>> = emptyList(), message: Boolean = false, source: String? = null, open: (() -> Unit)? = null) {
+    fun notice(title: String, text: String, icon: Bitmap? = null, durationMs: Long = 4_000, actions: List<NoticeAction> = emptyList(), message: Boolean = false, source: String? = null, open: (() -> Unit)? = null) {
         val n = CarNotice("n${++noticeSeq}", title, text, icon, actions, message = message, source = source, open = open)
         ui.notices.add(n)
         main.postDelayed({ ui.notices.remove(n) }, durationMs)
@@ -1020,6 +1083,7 @@ class CarRuntime(
      * one (the phone during a call, say) just takes the focus there (see [openInPanes]).
      */
     private fun showApp(appId: String) {
+        ui.panelOpen = false
         val panes = openInPanes(appId, (ui.screen as? CarScreen.App)?.appId, ui.secondaryAppId)
         ui.screen = CarScreen.App(panes.primary)
         ui.secondaryAppId = panes.secondary
@@ -1053,7 +1117,7 @@ class CarRuntime(
             CarAppKind.STANDALONE -> if (app.isNavigation) {
                 ui.activeNavAppId = app.id
                 settings.lastNavApp = app.packageName
-            }
+            } else if (ui.sharesScreen) ui.sharingAppId = app.id
             else -> connection(app.id)?.connect()
         }
     }
@@ -1062,19 +1126,25 @@ class CarRuntime(
         override fun openApp(app: CarAppEntry) {
             // No screen of its own and not a recent app: the projection stays as it is until the car takes focus.
             if (app.kind == CarAppKind.EXIT) { exitToCar?.invoke(); return }
+            // From the app that shares the screen with the map, first to the map with that app on a card.
+            val changesPlaces = app.isNavigationLike() && ui.secondaryAppId == null && ui.sharingApp?.let { ui.screen == CarScreen.App(it.id) } == true
             start(app)
-            showApp(app.id)
+            ui.choosingCarInfo = false
+            if (changesPlaces) goHome() else showApp(app.id)
             ui.recentAppIds.remove(app.id)
             ui.recentAppIds.add(0, app.id)
             while (ui.recentAppIds.size > 6) ui.recentAppIds.removeAt(ui.recentAppIds.lastIndex)
         }
 
-        override fun goHome() { ui.secondaryAppId = null; ui.screen = CarScreen.Dashboard }
-        override fun openLauncher() { ui.secondaryAppId = null; ui.screen = CarScreen.Launcher }
+        override fun goHome() { ui.panelOpen = false; ui.secondaryAppId = null; ui.choosingCarInfo = false; ui.screen = CarScreen.Dashboard }
+        override fun chooseCarInfo() { ui.apps.firstOrNull { it.kind == CarAppKind.SETTINGS }?.let { openApp(it); ui.choosingCarInfo = true } }
+        override fun openLauncher() { ui.panelOpen = false; ui.secondaryAppId = null; ui.screen = CarScreen.Launcher }
+        override fun togglePanel() { if (ui.panelOpen) ui.panelOpen = false else ui.openPanel() }
         override fun assistant() { this@CarRuntime.assistant() }
         override fun mediaPlayPause() = media.playPause()
         override fun mediaNext() = media.next()
         override fun mediaPrevious() = media.previous()
+        override fun mediaRate(rating: SongRating) = media.rate(rating)
         override fun mediaSkipTo(track: QueueTrack) = media.skipTo(track.id)
         override fun openVisualizer(app: CarAppEntry) {
             openApp(app)
@@ -1096,6 +1166,18 @@ class CarRuntime(
             settings.barButtonPosition = x to y
             ui.barButtonPosition = settings.barButtonPosition
         }
+        override fun setCardMinimized(id: String, minimized: Boolean) = setMinimizedCards(if (minimized) settings.minimizedCards + id else settings.minimizedCards - id)
+        override fun setMinimizedCards(ids: Set<String>) {
+            settings.minimizedBefore = settings.minimizedCards
+            settings.minimizedCards = ids
+            ui.minimizedBefore = settings.minimizedBefore
+            ui.minimizedCards = settings.minimizedCards
+        }
+        override fun setSharesScreen(on: Boolean) {
+            settings.appsShareScreen = on
+            applyScreenSettings()
+        }
+        override fun closeSharingApp() { ui.sharingAppId = null }
         override fun switchDashLayout(layoutId: String?) {
             val key = ui.headUnitKey ?: return
             val store = ui.dashLayouts.selectLayout(key, layoutId)
@@ -1396,7 +1478,10 @@ class CarRuntime(
                                     ui.drivingRestricted, navigation = app.isNavigation)
                                 // Parked only also means its sound stops: see playbackGuard.
                                 StandaloneAppScreen(this, shown != StandaloneDisplay.SHOWN, app.packageName, mod,
-                                    audioOnly = shown == StandaloneDisplay.AUDIO_ONLY)
+                                    audioOnly = shown == StandaloneDisplay.AUDIO_ONLY,
+                                    // Back from its card, or from a drive, it goes on where it was.
+                                    resumeAfterDrive = app.isNavigation || ui.sharesScreen,
+                                    kept = if (ui.keeps(app)) launchedApp(app.packageName) else null, navigation = app.isNavigation)
                             }
                             CarAppKind.BROWSER -> BrowserScreen(this, ui.drivingRestricted, settings.browserUrl, mod)
                             CarAppKind.CAR_DATA -> CarDataScreen(mod)
@@ -1404,30 +1489,38 @@ class CarRuntime(
                             CarAppKind.HOME -> HomeScreen(ui.home, actions, mod)
                             CarAppKind.OBD -> net.prototux.aare.ui.car.obd.ObdAppScreen(mod, ui.drivingRestricted, location = { carLocation })
                             CarAppKind.PHONE -> PhoneScreen(this, mod)
-                            CarAppKind.SETTINGS -> CarSettingsScreen(settings, mod, layoutEditorAllowed = !ui.drivingRestricted && ui.headUnitKey != null && ui.layout != CarLayout.CLASSIC,
-                                layoutEditorShown = ui.layout != CarLayout.CLASSIC) {
+                            CarAppKind.SETTINGS -> CarSettingsScreen(settings, mod, layoutEditorAllowed = !ui.drivingRestricted && ui.headUnitKey != null && ui.layout != CarLayout.CLASSIC && !ui.layout.floats,
+                                layoutEditorShown = ui.layout != CarLayout.CLASSIC && !ui.layout.floats,
+                                carInfoFirst = ui.choosingCarInfo, onCarInfoDone = actions::goHome) {
                                 // Personalizing means using the layouts: switch the dashboard to them.
                                 if (!settings.dashboardCustom) settings.dashboardCustom = true
                                 ui.dashboardCustom = true
                                 ui.editingLayout = true
                                 ui.screen = CarScreen.Dashboard
                             }
-                            CarAppKind.NOTIFICATIONS -> NotificationsScreen(ui, mod)
+                            CarAppKind.NOTIFICATIONS -> NotificationsPage(ui, mod.background(MaterialTheme.colorScheme.background).fillMaxSize())
                             else -> shownConnection(app.id)?.let { CarAppScreen(it, this, mod) }
                         }
                     },
                     navMap = { app, mod ->
                         val info = carApps[app.id]
-                        if (info != null && !AppQuirks.dashboardNavigationSupported(info.packageName, info.versionCode)) {
+                        if (app.kind == CarAppKind.STANDALONE) {
+                            StandaloneMapCard(this, launchedApp(app.packageName), app.packageName, mod) { actions.openApp(app) }
+                        } else if (info != null && !AppQuirks.dashboardNavigationSupported(info.packageName, info.versionCode)) {
                             CarAppLauncherCard(info, mod) { actions.openApp(app) }
                         } else {
                             shownConnection(app.id)?.let { CarAppScreen(it, this, mod, compact = true, onOpen = { actions.openApp(app) }) }
                         }
                     },
+                    appOnCard = { app, mod ->
+                        StandaloneOnCard(this, launchedApp(app.packageName), app.packageName, app.isNavigation,
+                            standaloneDisplay(settings.standaloneDrivingRules[app.packageName], ui.drivingRestricted, app.isNavigation), mod)
+                    },
                     // The assistant bar can sit over a navigation app's map: solid in a glass theme.
                     overlay = { mod ->
                         FullScreenAfterVoiceEffect()
                         if (media.fullScreen) MediaFullScreen(mod)
+                        ControlPanel(ui, mod) { PanelPage(this, it) }
                         OverMap {
                         val entry = ui.app(ui.assistantAppId)
                         val conn = entry?.let { shownConnection(it.id) }
@@ -1442,7 +1535,7 @@ class CarRuntime(
                         } else if (standalonePkg != null) {
                             StandaloneAssistantBar(standalonePkg, this, mod, onClose = { ui.assistantStandalonePkg = null })
                         } else if (onPhone != null) {
-                            PhoneAssistantBar(onPhone, this, mod, onStop = phoneAssistant::stop,
+                            PhoneAssistantBar(onPhone, mod, onStop = phoneAssistant::stop,
                                 bigStop = ui.assistantStopStyle != Settings.ASSISTANT_STOP_VOICE_BUTTON)
                         }
                     } },

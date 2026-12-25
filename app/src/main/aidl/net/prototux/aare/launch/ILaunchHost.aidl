@@ -19,11 +19,11 @@ interface ILaunchHost {
      */
     int start(in Surface surface, int width, int height, int dpi, String packageName, boolean keepDisplayAwake) = 1;
 
-    /** The car screen's surface changed size (new [surface]/size). */
-    void resize(in Surface surface, int width, int height, int dpi) = 2;
-
-    /** Inject a touch (MotionEvent) at car-screen coordinates into the launched app's display. */
-    void touch(long downTime, long eventTime, int action, float x, float y, int pointerId) = 3;
+    /**
+     * The car screen's surface changed, or its size did. True when the app was no longer on the
+     * display, and was opened there again.
+     */
+    boolean resize(in Surface surface, int width, int height, int dpi) = 2;
 
     /** Inject a key (e.g. Back) into the launched app's display. */
     void key(long eventTime, int action, int keyCode) = 4;
@@ -63,17 +63,31 @@ interface ILaunchHost {
     /**
      * Opens [packageName]'s voice session on the phone, as the shell or root may from the
      * background: the active voice interaction service's session if it is that one's, else its
-     * voice command activity. Only an installed package with a voice command activity. False if
-     * nothing opened.
+     * voice command activity, or its assist activity when it has none. Only an installed package
+     * with one of the two. False if nothing opened.
      */
     boolean showVoiceSession(String packageName) = 17;
 
     /**
      * Hides the voice session [showVoiceSession] showed: only when [packageName] is an installed
      * package and the active voice interaction service's, so it never closes another assistant's.
-     * False if nothing was hidden (an assistant opened by its voice command activity can't be).
+     * False if nothing was hidden (an assistant opened by its activity can't be).
      */
     boolean hideVoiceSession(String packageName) = 18;
+
+    /**
+     * How far, in pixels, the launched app keeps its controls from the display's edges (its map or
+     * picture still fills it): it is told of system bars and a cutout that size, as a phone tells it
+     * of its own. For the display [start] creates next, and the current one. Default: 0, none.
+     */
+    void edgeMargin(int px) = 19;
+
+    /**
+     * Inject a touch (MotionEvent) into the launched app's display: [action] with the index of the
+     * finger it is about, and every finger down with its id, [xs] and [ys] on the display. (3 was
+     * one finger's touch.)
+     */
+    void touch(long downTime, long eventTime, int action, in int[] ids, in float[] xs, in float[] ys) = 20;
 
     /** Shizuku's user-service teardown call. */
     void destroy() = 16777114;

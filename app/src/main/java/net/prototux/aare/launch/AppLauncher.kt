@@ -103,9 +103,16 @@ class AppLauncher(private val context: Context, private val key: String, private
     /** Keyboard on the car screen (parked) or on the phone (driving): see [ILaunchHost.keyboardInCar]. */
     override fun keyboardInCar(inCar: Boolean) { runCatching { host?.keyboardInCar(inCar) } }
 
-    override fun resize(surface: Surface, width: Int, height: Int, dpi: Int) { runCatching { host?.resize(surface, width, height, dpi) } }
-    override fun touch(downTime: Long, eventTime: Long, action: Int, x: Float, y: Float, pointerId: Int) {
-        runCatching { host?.touch(downTime, eventTime, action, x, y, pointerId) }
+    /** Room the app leaves between its controls and the display's edges: see [ILaunchHost.edgeMargin]. */
+    override fun edgeMargin(px: Int) { runCatching { host?.edgeMargin(px) }.onFailure { Log.w(TAG, "edgeMargin", it) } }
+
+    /** Gives the display a new surface or size; whether the app had left it, see [ILaunchHost.resize]. */
+    override fun resize(surface: Surface, width: Int, height: Int, dpi: Int): Boolean =
+        runCatching { host?.resize(surface, width, height, dpi) == true }.onFailure { Log.w(TAG, "resize", it) }.getOrDefault(false)
+
+    override fun touch(downTime: Long, eventTime: Long, action: Int, fingers: List<Finger>) {
+        val n = fingers.size
+        runCatching { host?.touch(downTime, eventTime, action, IntArray(n) { fingers[it].id }, FloatArray(n) { fingers[it].x }, FloatArray(n) { fingers[it].y }) }
     }
     override fun key(eventTime: Long, action: Int, keyCode: Int) { runCatching { host?.key(eventTime, action, keyCode) } }
 
