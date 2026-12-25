@@ -1,3 +1,154 @@
+# AARE, with the map across the whole screen
+
+A fork of [prototux/AARE](https://github.com/prototux/AARE), the open-source replacement for the phone side of
+Android Auto. It began with the tall 15.5" screen of a Ford F-150 Lightning, and works on any screen. It connects
+and runs in that truck now.
+
+> [!IMPORTANT]
+> The changes are on the branch [`ford-lightning-screen`](https://github.com/NazariiStrohush/AARE/tree/ford-lightning-screen)
+> and offered to AARE in [this pull request](https://github.com/prototux/AARE/pull/650), with every detail and measurement.
+> The code here on `main` is AARE's own, and so are the Obtainium button and the releases [further down](#aare):
+> they don't have these changes. [Build the branch](#get-this-version) to use them.
+
+<img src="https://raw.githubusercontent.com/NazariiStrohush/AARE/52186ca8b144d07fff96cbc620016825ba9906b0/docs/screenshots/floating/tall.png" width="620" alt="The map across the whole screen, with weather, calendar and music on glass over it">
+
+*All pictures are mockups with made-up data.*
+
+**On this page:** [Looks](#looks) · [Waze, YouTube and other phone apps](#waze-youtube-and-other-phone-apps) ·
+[Music and calls](#music-and-calls) · [The car and its battery](#the-car-and-its-battery) · [Speed](#speed) ·
+[For developers](#for-developers-of-this-branch) · [Get this version](#get-this-version) · [Not proven yet](#not-proven-yet) ·
+[AARE's own README](#aare)
+
+## What is new
+
+### Looks
+
+- **The map fills the screen** and the cards lie over it, at the side or along the bottom. Every style can do it.
+- **Three new styles of glass:** Clear frost, Clear gradient and Color flow, in the accent color you choose. Color flow's
+  colors drift like a lava lamp's while you are parked.
+- **Cards fold with a swipe,** one by one or all at once, and two stay open side by side where they have the room.
+- **A larger bar.** The phone's battery has its percent inside and is green while it charges.
+- **Richer cards:** weather with a forecast, the next days of the calendar, and music with a large cover.
+- **Now playing** has the cover on top and a progress bar as wide as the screen, which you can drag.
+- **Messages** leave room for their text. A swipe hides one, and it stays unread.
+- **A light follows your voice** while the assistant listens.
+- **Easier to hit and to read:** small buttons take the touches of large ones, and small text is larger.
+
+<img src="https://raw.githubusercontent.com/NazariiStrohush/AARE/52186ca8b144d07fff96cbc620016825ba9906b0/docs/screenshots/floating/folding.jpg" width="620" alt="Cards open and folded, at the side and at the bottom">
+
+![Color flow in eight accent colors](https://raw.githubusercontent.com/NazariiStrohush/AARE/52186ca8b144d07fff96cbc620016825ba9906b0/docs/screenshots/floating/colors.jpg)
+
+<details>
+<summary>More pictures: the other glass styles, now playing, messages, the assistant's light, and the styles that are no glass</summary>
+
+![Clear frost and Clear gradient](https://raw.githubusercontent.com/NazariiStrohush/AARE/52186ca8b144d07fff96cbc620016825ba9906b0/docs/screenshots/floating/clear.jpg)
+![Now playing, before and after](https://raw.githubusercontent.com/NazariiStrohush/AARE/52186ca8b144d07fff96cbc620016825ba9906b0/docs/screenshots/floating/playing.jpg)
+![A message, before and after](https://raw.githubusercontent.com/NazariiStrohush/AARE/52186ca8b144d07fff96cbc620016825ba9906b0/docs/screenshots/floating/message.jpg)
+![The light while the assistant listens](https://raw.githubusercontent.com/NazariiStrohush/AARE/52186ca8b144d07fff96cbc620016825ba9906b0/docs/screenshots/floating/listening.jpg)
+![AARE, Android Auto, CarPlay, Material You, Frosted glass and Dark glass with the map across the screen](https://raw.githubusercontent.com/NazariiStrohush/AARE/52186ca8b144d07fff96cbc620016825ba9906b0/docs/screenshots/floating/themes.jpg)
+
+</details>
+
+### Waze, YouTube and other phone apps
+
+These need [Shizuku](https://shizuku.rikka.app/) or root, like every phone app on AARE's car screen.
+
+- **Waze is the map on the dashboard.** It keeps its route when it goes between the dashboard and the whole screen. Its buttons are no
+  longer cut off at the edges.
+- **Two fingers zoom it.** Phone apps used to get only the first finger.
+- **It no longer turns black** after a call, after the list of apps, or after a quick switch.
+- **It no longer flickers** when the cards fold or open.
+- **A video and the map together:** either one is large, with the other on a card. A tap swaps them. The driving rules stay
+  as they are: a video stops while you drive, unless you turn on Passenger mode.
+- **Apps are whole again on the phone** after a drive, not stuck in the car's layout.
+
+![A video and the map together, on a tall and on a wide screen](https://raw.githubusercontent.com/NazariiStrohush/AARE/52186ca8b144d07fff96cbc620016825ba9906b0/docs/screenshots/floating/sharing.jpg)
+
+### Music and calls
+
+- **YouTube Music plays, without root.** The same way serves any other app that opens to Google's Android Auto only.
+- **Like and dislike** on the music card, for players that take them.
+- **Music is heard from the start of a drive.** Android 17 and Ford's SYNC 4 each had a way of keeping it silent.
+- **It comes back by itself after a call.**
+- **The voice button** also opens assistants such as ChatGPT.
+
+![The wide music card, before and after](https://raw.githubusercontent.com/NazariiStrohush/AARE/52186ca8b144d07fff96cbc620016825ba9906b0/docs/screenshots/floating/player.jpg)
+
+### The car and its battery
+
+- **A car info card** shows what the car sends, and you choose what and in which order: charge, range, energy left, power,
+  consumption, temperatures, tyres, doors and more. It waits for a car that doesn't know its battery's level yet, instead of
+  showing 0%.
+- **A control panel behind the bell,** with a tab of buttons you choose (for the car, the phone, AARE and the home) and one of
+  notifications.
+- **Warm up battery** tells an electric car that a fast charger is the next stop, as Google Maps does. The bar shows that it
+  is on. See [Not proven yet](#not-proven-yet).
+- **The car battery's temperature** can take the clock's place in the bar, for cars that send it.
+- **A recording of all that the car sends,** if you turn it on. It stays on the phone.
+
+<img src="https://raw.githubusercontent.com/NazariiStrohush/AARE/52186ca8b144d07fff96cbc620016825ba9906b0/docs/screenshots/floating/car-info.jpg" width="620" alt="The car info card">
+
+<img src="https://raw.githubusercontent.com/NazariiStrohush/AARE/52186ca8b144d07fff96cbc620016825ba9906b0/docs/screenshots/floating/panel.jpg" width="620" alt="The control panel">
+
+### Speed
+
+Measured on a Pixel 9 Pro XL with Waze moving on the car's screen and the phone's screen at 120 Hz. AARE used to draw as often
+as the phone does, for a car that shows 60 frames a second at most.
+
+| | Before | Now |
+|---|---|---|
+| Frames drawn per second | ~124 | ~64 |
+| AARE's CPU (100% is one core) | 117% | 79–93% |
+| Its CPU while the car shows its own screen, such as the reversing camera | 49% | 7% |
+| Data for each frame, at the same bit rate | half | all, so small text is sharper |
+| Size of the release APK | 22 MB | 7 MB |
+
+With a video beside the map the car gets 60 frames a second on average, and 59 in the worst second of a 31 second run.
+
+### For developers of this branch
+
+- The desktop head unit can be the Ford: `--car ford-15.5`, with its slow restart of music (`--slow-restart`) and a battery that
+  takes its time to be known (`--electric --battery-after`).
+- It swipes, pinches and films by script, plays a WAV file as the car's microphone, and records what the phone sends.
+- The connection log tells which app plays and whether it is heard, without titles, and which video sizes the car offers.
+- Why things are as they are, with the measurements:
+  [docs/decisions.md](https://github.com/NazariiStrohush/AARE/blob/ford-lightning-screen/docs/decisions.md).
+
+## Get this version
+
+There is no download, so you build it. It takes a JDK 17 to 21, the Android SDK, and a phone with USB debugging:
+
+```sh
+git clone -b ford-lightning-screen https://github.com/NazariiStrohush/AARE.git
+cd AARE
+./build.sh
+adb install -r app/build/outputs/apk/debug/app-debug.apk
+```
+
+That is a debug build, which is slower than the numbers above. For a release build, signed with the debug key that the first
+one made:
+
+```sh
+export AARE_KEYSTORE=$HOME/.android/debug.keystore AARE_KEYSTORE_PASSWORD=android
+export AARE_KEY_ALIAS=androiddebugkey AARE_KEY_PASSWORD=android
+./build.sh :app:assembleRelease
+adb install -r app/build/outputs/apk/release/app-release.apk
+```
+
+AARE from its own releases is signed with another key. Uninstall that one first, which also deletes its settings.
+
+To get the look in the pictures, pick the "Over map: bottom" layout and the Color flow style in *Car screen*.
+
+## Not proven yet
+
+- Whether **Warm up battery** really warms one. Its messages match those of Google Maps, but the truck doesn't say what it does.
+- The F-150 Lightning **doesn't send its battery's temperature**, so the card and the bar can't show it there.
+- **Zooming with two fingers** works on the computer's head unit. The truck does send both fingers, but how the
+  map followed there isn't known yet.
+- It was tried in **one car and with one phone** (Android 17). The pull request lists what was tested, and how.
+
+---
+
 # AARE
 
 [<img src="https://raw.githubusercontent.com/ImranR98/Obtainium/main/assets/graphics/badge_obtainium.png" alt="Get it on Obtainium" height="54">](https://apps.obtainium.imranr.dev/redirect?r=obtainium://add/https://github.com/prototux/AARE)
