@@ -26,7 +26,8 @@ and runs in that truck now.
 
 - **The map fills the screen** and the cards lie over it, at the side or along the bottom. Every style can do it.
 - **Three new styles of glass:** Clear frost, Clear gradient and Color flow, in the accent color you choose. Color flow's
-  colors drift like a lava lamp's while you are parked, and come to rest when nobody touches the screen.
+  colors drift like a lava lamp's while you are parked, and come to rest when nobody touches the screen. With music on, they go faster
+  on each beat and slower where it is calm.
 - **Cards fold with a swipe,** one by one or all at once, and two stay open side by side where they have the room.
 - **A larger bar.** The phone's battery has its percent inside and is green while it charges. In Color flow a white disc
   means that something is on, and a button lights up under your finger.
@@ -158,6 +159,21 @@ Lightning. "Before" is AARE as an update used to leave it, not compiled yet.
   then were the slowest. With Shizuku, AARE has it done as soon as it is updated, in 3.5 seconds. In 48 changes of the screen, 5 frames took longer
   than 32 ms then, and 21 without it.
 
+**Moving to the music costs nothing that can be measured.** The beat only changes how far Color flow's colors go in a frame that is drawn anyway,
+and music never keeps them awake. With a drum at 120 a minute playing, averages of three sessions without it and four with it:
+
+| Without → with | Over Waze's map | The list of apps, just touched |
+|---|---|---|
+| Frames sent per second | 30 → 30 | 30 → 30 |
+| AARE's CPU, in million cycles a second | 550 → 542 | 526 → 540 |
+| Graphics chip | 123 → 124 mW | 92 → 95 mW |
+| The whole phone, without its cellular modem | 1,245 → 1,261 mW | 1,223 → 1,250 mW |
+
+The differences are smaller than those between two sessions of the same version.
+
+**An open search field costs half.** Its text cursor used to fade in and out, and the whole screen was drawn 60 times a second for it. It blinks now:
+32 frames a second instead of 59, and 13 instead of 58 when you leave it alone.
+
 **Smooth maps cost a little:** while you drag the map, the phone's graphics chip takes 269 mW instead of 171 with Waze, and 191 instead of
 142 with Google Maps. The CPU does as much as before, and Waze stays at 60 frames a second.
 
@@ -207,6 +223,8 @@ To get the look in the pictures, pick the "Over map: bottom" layout and the Colo
 - The F-150 Lightning **doesn't give its battery's temperature**, not even when asked, so the card and the bar can't show it there.
 - **Google Maps' own screen, the keyboard and smooth maps** were tested with the computer's head unit, set up as the
   F-150 Lightning. They aren't confirmed in the truck yet.
+- **Moving to the music** was tried on the computer's head unit, with a drum and one short piece of music. It hasn't been in the truck, or tried with
+  a streaming app yet.
 - **A stalled cable** was only tested on the computer. The truck's USB connection dropped a few times, and why isn't known yet.
 - While **Google Maps** guides on its own screen, its next turn isn't shown over other apps or in the car's cluster, and it doesn't know the
   battery's charge.
