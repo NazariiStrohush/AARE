@@ -16,7 +16,7 @@ and runs in that truck now.
 
 **On this page:** [Looks](#looks) · [Waze, Google Maps, YouTube and other phone apps](#waze-google-maps-youtube-and-other-phone-apps) ·
 [A keyboard for the car](#a-keyboard-for-the-car) · [Music and calls](#music-and-calls) ·
-[The car and its battery](#the-car-and-its-battery) · [Speed](#speed) ·
+[The car and its battery](#the-car-and-its-battery) · [Speed](#speed) · [Connection](#connection) ·
 [For developers](#for-developers) · [Get this version](#get-this-version) · [Not proven yet](#not-proven-yet) ·
 [AARE's own README](#aare)
 
@@ -32,7 +32,8 @@ and runs in that truck now.
   means that something is on, and a button lights up under your finger.
 - **Richer cards:** weather with a forecast, the next days of the calendar, and music with a large cover.
 - **Now playing** has the cover on top and a progress bar as wide as the screen, which you can drag.
-- **Messages** leave room for their text. A swipe hides one, and it stays unread.
+- **Messages** leave room for their text. A swipe hides one, and it stays unread. A reply arrives also when another message came while you
+  wrote it.
 - **A light follows your voice** while the assistant listens.
 - **Easier to hit and to read:** small buttons take the touches of large ones, and small text is larger.
 
@@ -66,6 +67,7 @@ These need [Shizuku](https://shizuku.rikka.app/) or root, like every phone app o
 - **Two fingers zoom the map.** Phone apps used to get only the first finger.
 - **Waze no longer turns black** after a call, after the list of apps, or after a quick switch.
 - **The map no longer flickers** when the cards fold or open.
+- **Home means home.** After a search in Waze the home button leaves it for good. Waze used to come right back.
 - **A video and the map together:** either one is large, with the other on a card. A tap swaps them. The driving rules stay
   as they are: a video stops while you drive, unless you turn on Passenger mode.
 - **Apps are whole again on the phone** after a drive, not stuck in the car's layout.
@@ -104,7 +106,7 @@ Android hides every keyboard while the phone is locked, and on a drive it is. So
 
 - **A car info card** shows what the car sends, and you choose what and in which order: charge, range, energy left, power,
   consumption, temperatures, tyres, doors and more. It waits for a car that doesn't know its battery's level yet, instead of
-  showing 0%.
+  showing 0%. Folded, it shows only the values that fit whole.
 - **A control panel behind the bell,** with a tab of buttons you choose (for the car, the phone, AARE and the home) and one of
   notifications.
 - **Warm up battery** tells an electric car that a fast charger is the next stop, as Google Maps does. The bar shows that it
@@ -140,8 +142,30 @@ Android's part in it, with the phone's screen off (100% is one core):
 | Google Maps, standing | 122% | 75% | 31 → 10 |
 | Waze, standing | 141% | 120% | 33 → 22 |
 
+**The newest round made it lighter again.** Averages of three runs before and four after, with Waze on the simulated F-150
+Lightning. "Before" is AARE as an update used to leave it, not compiled yet.
+
+| | Map standing still | Dragging the map |
+|---|---|---|
+| AARE's CPU, in million cycles a second | 545 → 503 (−8%) | 1,011 → 902 (−11%) |
+| The part of it that draws | 183 → 154 (−16%) | 366 → 300 (−18%) |
+| Graphics chip | 137 → 126 mW (−8%) | 273 → 234 mW (−14%) |
+| The whole phone | 1,970 → 1,804 mW (−8%) | 2,430 → 2,312 mW (−5%) |
+
+- **Less to draw:** only the part of the map under the glass is blurred, not the whole screen. The bar and the cards are drawn once, and not
+  again with every frame of the map.
+- **Fast right after an update:** Android compiles an app that doesn't come from Google Play some night on the charger, and the first drives until
+  then were the slowest. With Shizuku, AARE has it done as soon as it is updated, in 3.5 seconds. In 48 changes of the screen, 5 frames took longer
+  than 32 ms then, and 21 without it.
+
 **Smooth maps cost a little:** while you drag the map, the phone's graphics chip takes 269 mW instead of 171 with Waze, and 191 instead of
 142 with Google Maps. The CPU does as much as before, and Waze stays at 60 frames a second.
+
+### Connection
+
+- **A cable that stalls for a moment** no longer leaves the car's picture and sound behind. What had piled up all had to go through first.
+- **Nothing runs on after a drive.** AARE's helper for the sound was still there two days later, with the code from before the last updates.
+- **The connection log tells more** when a connection fails: how long ago the car last asked for a sign of life, and how fast the phone answered.
 
 ### For developers
 
@@ -183,6 +207,7 @@ To get the look in the pictures, pick the "Over map: bottom" layout and the Colo
 - The F-150 Lightning **doesn't give its battery's temperature**, not even when asked, so the card and the bar can't show it there.
 - **Google Maps' own screen, the keyboard and smooth maps** were tested with the computer's head unit, set up as the
   F-150 Lightning. They aren't confirmed in the truck yet.
+- **A stalled cable** was only tested on the computer. The truck's USB connection dropped a few times, and why isn't known yet.
 - While **Google Maps** guides on its own screen, its next turn isn't shown over other apps or in the car's cluster, and it doesn't know the
   battery's charge.
 - **The keyboard** can't type Japanese, Chinese or Korean.
