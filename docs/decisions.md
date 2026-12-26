@@ -2227,6 +2227,14 @@ there are more.
   half as much GPU time again per frame for the same look. From Android 12L on, a pane sees the layer
   change within the frame. Asking for a redraw as well made every map frame two, and took twice the
   CPU; it is kept for Android 12 and older. Before Android 12 there is no blur.
+- **Only the part under the glass is blurred** (`Glass.reach`). Six pictures are made of each frame of the map, and with the cards in a
+  row, or the bar alone, two thirds of each were never seen. They begin a little above the glass, further than the blur reaches, and
+  while cards fold or one screen fades into the next above the highest of them. Beside a column it is still the whole screen: the glass goes all the way up there.
+- **What stands still over the map is drawn once** (`drawnOnce`): the bar, and the row of cards. Each map frame drew their icons, texts and
+  the album picture again. Now they are one ready picture each. With this and the glass above, a frame of the map costs the drawing
+  thread a sixth less, and the GPU takes 8 to 14 % less power. Not the column that scrolls: its picture would be made anew at each step of the finger.
+- **A card's size is read where it is laid out**, not where it is composed. While cards folded, each of their frames composed the shell again: 193 times a second, now 53.
+- **An icon is made smaller once per size** (`MadeOnce`), and those of the app list ahead of its first opening. It was once per place that shows it, on the main thread.
 - **A hosted app's map is a SurfaceView**, which can't be read back: its cards are tinted glass without
   the blur, and its template is padded so that its panels stay beside them.
 - **A launched app's screen ends where the cards and the bar begin**; the map in its margin,
@@ -2734,6 +2742,8 @@ searches and sign-ins, replies, the media search, the app list and web pages. AA
   raised instead, by as much as the cursor would be behind the keys (`AppField.lift`, by `CursorAnchorInfo`). A web page is scrolled.
 - **An app that got another size may have no field left**, as YouTube's search from full screen to beside the map, and Android still says that
   its keyboard is shown. The keys would type into nothing, so they go (`onStartInputView`), and a tap on the field brings them back.
+- **The home button leaves the app for good.** Laid out anew for the home screen, Waze asks for its keyboard once more, and a field typed in there is
+  what makes the map go full screen: the driver was back at once. It takes a touch on the map now (`StandaloneMapCard`).
 - **The languages are the phone's**, and those of its keyboards, changed with the globe key, which is there from two on
   (`KeyboardLanguages`, 27 layouts). The last one used is remembered. Letters with accents are behind a long press. A field for an address or a
   password begins with Latin letters, numbers and phone numbers have a pad. Japanese, Chinese and Korean are missing: they need a dictionary
@@ -2775,3 +2785,38 @@ averages. Everything counted in the display's pixels is multiplied: touches, the
 
 Rejected: Android's own switch for it, `debug.egl.force_msaa`, which costs next to nothing. Waze's map stays black with it, and it is
 one switch for all apps of the phone.
+
+## Helpers end with their last user
+
+A helper process of Shizuku's was found on a phone two days after AARE had started it, with that day's code: the sound helper was only
+unbound, never removed, and Shizuku ends such a one only while AARE is bound to it. Each update of AARE went on talking to the old one.
+
+- **Every helper is removed when it is let go** (`ShizukuHelper`). The sound's stays five seconds longer (`HelperLease.lingerMs`), for the
+  capture that fails over and the car that comes right back. The first one of a new AARE ends what an older one left (`endLeftOver`).
+- **Each binding has a tag of its own.** That was why the helper used to be left running: Shizuku's client keeps one connection per tag
+  until the process is gone, and a bind right after a removal joined the connection of the one on its way out and never heard from the new one.
+- **Who comes later owns it.** A session can end after the next one has begun, and then took the next one's sound stream with it
+  (`StreamOwners`), turned the phone's volume back up (`PhoneMute.mutedBy`) or missed that its Wi-Fi was already gone (`HeadUnitNetwork.Loss`).
+
+## Video waits for a link that stands still
+
+The acknowledgements of the car are to keep a phone from sending more than it can take. The Ford allows 4096 pictures without one, which
+is a minute: when the cable stalled, pictures piled up, and all of them had to go through before the next touch could be seen. So what is
+handed to the link and not written yet counts too: four pictures (`VideoChannel.MAX_UNWRITTEN`), then none until the link takes them, and
+a whole picture first. Sound has forty blocks, over a second.
+
+A connection that fails notes how long ago the car last asked for a sign of life, and how long the longest answer took: whether the car
+went away or the phone was late.
+
+## Compiled right after an update
+
+Android compiles an app that comes from Google Play while it installs it. Others it compiles some night, idle and on the charger, and until
+then their code is interpreted, or compiled bit by bit while it runs. AARE is updated often, so the first drives after an update were the
+slowest. Measured with one and the same version: in 48 changes of the screen 21 frames took longer than 32 ms, compiled 5, and with the map standing
+still the CPU took a fifth less power.
+
+- **With Shizuku, AARE asks for it itself** as soon as it is updated (`UpdatedReceiver`): `cmd package compile -m speed`, 3.5 s and 30 MB on a
+  Pixel 9 Pro XL. `speed-profile`, Android's own choice, needs a list of what is used, and right after an update there is none: it says "Success" and compiles nothing.
+- **Then AARE's process ends**, once AARE isn't open and has nothing to do with a car. It goes on with the code it was started with, and would have stayed for days, as Android binds the
+  notification listener right after the update; Android starts it again for that within a second.
+- **Without Shizuku there is a list of AARE's own code** (`baseline-prof.txt`), for that first night: before, it had only the libraries' and what had been used by then.
