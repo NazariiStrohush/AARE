@@ -2266,17 +2266,31 @@ there are more.
     8 to 9 ms of the GPU per frame, and 4 of 100 frames were late. Painted at a quarter of the size, and only
     when it has moved (`FlowPainter`), the GPU takes 2 to 3 ms, moving or not, and 0.1 of 100 are late at most
     (Pixel 9 Pro XL, release build, Waze moving, the phone's screen on at 120 Hz).
-  - **The colors move 30 times a second**, the rest of the screen up to 60 (`FlowPace`). A step is less than a pixel, but all of the
-    screen lies on them and was drawn, encoded and sent 60 times a second for it. In turns with a map's 30 pictures it would
-    still be 60, so they move in the frames those are drawn in. On the same phone AARE, the system's compositor and the encoder
-    together took 75 % of a core before and 62 % with it, and as each frame gets more of the data, the picture is 1.6 dB
-    closer to what the phone drew.
+  - **The colors move 30 times a second at most**, the rest of the screen up to 60 (`FlowPace`). A step is less than a pixel, but all of the
+    screen lies on them and is drawn, encoded and sent again for it. So where an app's map or film is on the screen they move in the very
+    frames that is drawn in (`AppPictures.watchers`), and have none of their own.
+  - **Left alone they come to rest.** Where nothing else moves, on the app list or with Google Maps on a car that stands, they were all
+    the work there was. Now they have frames of their own for 20 seconds after a touch or a key only, slow down over two seconds, and get
+    going as gently with the next one. In three recorded drives the screen had been left alone for longer than that 62 to 85 % of the time. On a phone that Android slows down
+    for its heat (thermal status "moderate" and up) they rest at once, also over a map.
+    AARE, the system's compositor, the encoder and the map app together, of one core, left alone on a Pixel 9 Pro XL with its screen off:
+
+    | On the screen | before | now | frames a second to the car |
+    | --- | --- | --- | --- |
+    | the app list, Waze behind it | 151 % | 78 % | 40, now 3 |
+    | Google Maps, standing | 122 % | 75 % | 31, now 10 |
+    | Waze, standing | 141 % | 120 % | 33, now 22 |
+
+    They don't rest while a finger moves a map or a list: that had its 60 frames, none late, with them moving or not.
+    Alone they went 40 times a second by mistake: at 120 Hz three beats of the phone's screen are exactly the 25 ms that were taken for enough.
   - **Its buttons are its own** (`ButtonLook`): solid white with deep indigo letters
     (an accent has the deep tone of its mix), or bare, white on the colors. Solid is what stands by itself or is
-    chosen: play, the microphone, the app grid, the app that is open, a page's one action, the picked one of several;
+    chosen: play, the app that is open, a page's one action, the picked one of several;
     skipping, closing, folding and the choices not made are bare, so that a screen has few white shapes. Under an icon
-    it is a disc, under words a shape with 18 dp corners, though the cards have none. While it listens the microphone
-    is the other way round. Answering, hanging up and stopping stay green and red, and so does a color an app gave its
+    it is a disc, under words a shape with 18 dp corners, though the cards have none. On the bar a white disc is only what
+    is on: the microphone and the home button had one all the time, beside the open app's, and looked pressed. They are bare,
+    and the microphone gets its disc while it listens. Under a finger they have a fainter one (`pressLight`): the usual light of a press
+    could hardly be seen on these colors. Answering, hanging up and stopping stay green and red, and so does a color an app gave its
     button; the keys of a keyboard stay dark, as forty white ones would dazzle at night.
   - Their letters are small capitals of Roboto Mono (regular weight only, 72 kB, all its scripts; others fall back to
     the phone's font), and their icons are thin: Material Symbols of weight 300, by the name of the icon they stand in for
@@ -2310,7 +2324,7 @@ there are more.
   same glass its height was empty space around the buttons. They are a sixth smaller. What is saved goes to the map or the app above
   (`ROW_MOST`), not to the cards.
 - **The low bar stands 12 dp above the screen's end** (`LOW_BAR_FOOT`), on the same glass, which goes on to the edge. Right at it, its buttons looked cut off in the car.
-- **The low bar's apps fill it**: 52 dp of its 64 (44 of 56 where it is compact), as large as the voice button's disc beside them. They
+- **The low bar's apps fill it**: 52 dp of its 64 (44 of 56 where it is compact), as large as the voice button's disc while it listens. They
   had shrunk with the buttons to 40, and were the smallest things to aim for on the bar. The touch target is as wide as before.
 - **What the phone reports is larger along the bottom** (`StatusSize.LARGE`: battery, weather, Wi-Fi, signal, bell). A side rail,
   a strip on top and a narrow upright screen's bar have no room for that and keep the small ones. The apps give the space back by standing
@@ -2522,7 +2536,7 @@ opened, that is made to show over the lock screen or to turn the screen on. What
 stays with it. Calling apps that set this only while they run are not recognized; their screen stays in the car.
 
 Not done: a display that never takes the focus (`OWN_FOCUS` with `STEAL_TOP_FOCUS_DISABLED`). Android then opens these screens on the phone
-by itself, but the car's on-screen keyboard no longer comes up in the app: no search in Waze.
+by itself, but an app there gets no keyboard any more, AARE's neither: no search in Waze.
 
 ## The connection log tells what was heard
 
@@ -2672,3 +2686,92 @@ The Lightning also knows its level only to half a percent, and sends that as Wh 
 percents, and counts in those: a step back is ignored, a climb on the road isn't charging, and the use is counted from the highest level.
 The power is then the average over the last few steps, some minutes, called so on the card, and goes down while no step comes. What is left
 is shown without "of 112 kWh", which reads as the battery's size. The simulator does all of this with `--battery-after SECS`.
+
+## Google Maps with its Android Auto screen
+
+Google Maps was only there as a phone app, or as its next turn. Its phone app in the car isn't a car app: its buttons are small, and it
+is tall or wide as the phone thinks. Maps has a real car screen, in a protocol of its own ([maps-projection.md](maps-projection.md)), and
+serves it to a caller with a permission that the shell has. So with Shizuku or root AARE lists Maps with the car's own apps, without a
+phone's badge, and shows that screen. It is no mirrored picture and no display of its own: Maps draws into AARE's surface.
+
+It is a launched app in every other respect (`LaunchedApp` with a `LaunchHelper` of another kind, `ProjectedLauncher`): it can be the map
+behind the cards, be on a card beside another app, and keeps its picture when the layout changes. What it has more than a phone app is
+that it can be told what is covered. Behind the glass it fills the whole screen, and its controls and the middle of its map stay out from
+under the cards, also while they fold. Where it is shown twice, as when the full screen closes over the dashboard, the newer place says
+what is covered. The older one, on its way out, did, and Maps ran its lists on under the cards.
+
+The keyboard Maps asks for is AARE's, above the bar, and it follows AARE's rule for typing while driving
+([below](#the-cars-keyboard-in-every-app)). If it is put away Maps has to be told, or it never asks again.
+
+Maps loads a part of this screen from the code of the Android Auto app, and ends at once on a phone that has only the stub it was sold with.
+AARE doesn't offer the screen there (`ProjectedApps.androidAutoIsThere`); it did at first, and Android said that Maps keeps stopping.
+
+A user who has chosen Maps in the list of phone apps keeps the phone app. If the Android Auto screen doesn't start, AARE says so and logs
+why. It doesn't open the phone app in its place: that is another app in all but name, and nobody would learn that something is broken.
+
+The next turn isn't shown over other apps or in the car's cluster while Maps guides on this screen. Maps posts no notification then, and
+tells its turns to the Android Auto app only.
+
+## The car's keyboard in every app
+
+A tap on the search field of Waze, on the car's screen, did nothing in a drive. SwiftKey and Gboard did answer it, and typed if told to, but
+Android hides the window of every keyboard on every display while the phone is locked (`DisplayPolicy.shouldImeBeHiddenByKeyguard`), and in a
+drive it is. So AARE is an input method itself (`CarInputMethod`), one without a window: it learns from Android which field is typed in, the
+car's screen draws AARE's own keyboard for it (`CarKeyboard`, with what the field wants: `FieldKeys`), and what is tapped there goes into the
+app by the input method's connection. It works in launched apps, and the same keys come up for Google Maps' Android Auto screen, car apps'
+searches and sign-ins, replies, the media search, the app list and web pages. AARE's rule for typing while driving holds for all of them.
+
+- **It takes the place of the user's keyboard, and gives it back.** Android has one keyboard for all displays, and only the shell or root may
+  change it, so the helper does (`cmd input_method`, for this one input method only). It is taken at the first touch in a launched app, not
+  when one is opened: a map that is only looked at leaves the phone its own. It is given back when the last launched app closes or the car is
+  gone, and AARE's is switched off then. A field on the phone itself gets the user's keyboard at once, and the next touch in the car takes it
+  again. All this holds after a crash of AARE too: whoever asks for a keyboard on the phone gets the saved one.
+- **Android starts a keyboard for the field that has the focus**, and at a touch in the car this is still the phone's for a moment. Taken for
+  such a touch, AARE's keyboard gave way to the phone's at once and the car got none. It waits a second now, and looks again.
+- **A keyboard being let go of can't name its successor**: Android ignores `switchInputMethod` from it. So the user's keyboard stays saved
+  until the helper has put it back. Forgotten too early, it left the phone with AARE's, which has no keys to see.
+- The app isn't made smaller for the keys: Waze and YouTube lay themselves out anew then, for half a second, and lose the field. Its picture is
+  raised instead, by as much as the cursor would be behind the keys (`AppField.lift`, by `CursorAnchorInfo`). A web page is scrolled.
+- **An app that got another size may have no field left**, as YouTube's search from full screen to beside the map, and Android still says that
+  its keyboard is shown. The keys would type into nothing, so they go (`onStartInputView`), and a tap on the field brings them back.
+- **The languages are the phone's**, and those of its keyboards, changed with the globe key, which is there from two on
+  (`KeyboardLanguages`, 27 layouts). The last one used is remembered. Letters with accents are behind a long press. A field for an address or a
+  password begins with Latin letters, numbers and phone numbers have a pad. Japanese, Chinese and Korean are missing: they need a dictionary
+  to turn what is typed into words.
+- **The size is that of the place it gets.** It takes half of the height at most. Where that is little the row of digits goes first, as they
+  are on the second page too, and then the keys get smaller. On an ultra-wide screen they don't get wider than a finger needs. A tap
+  between two keys is for the nearer one.
+- A long text in a field shows its end while it is typed. It wrapped, and what was typed last was on a line nobody saw.
+
+Rejected: key events (`input text`), which have no letters but Latin ones; the clipboard, which would lose what the user has in it; an
+accessibility service, which Android warns of, and rightly; and asking the user to unlock the phone.
+
+Two things that came up with it:
+
+- **Each screen has its own picture for the glass** (`Glass.Owner`). When Waze went from the dashboard to the full screen both drew into one
+  picture during the cross-fade. If the one on its way out drew last, the new one stayed black until the app drew again, and Waze's list of
+  recent places never does by itself.
+- **A page that ends with buttons says so** (`ButtonsAtTheEnd`). The bar's glass runs out softly over the end of a page, which is right for a
+  list, and made the last row of keys look dirty.
+
+## Launched maps are drawn finer than the car's screen
+
+Waze draws its map without antialiasing. On a phone's tiny pixels nobody sees it, but on a car's screen every road and the car itself had
+steps along their edges. The video wasn't to blame: at 8 Mb/s and 60 fps a map being dragged comes through clean, so the bitrate stayed.
+And a head unit's largest video is what it is, 1042x1080 on a Lightning.
+
+So a launched navigation app gets a display with twice the pixels each way, at twice the density: its layout stays the same, and the view that
+shows it averages 2 by 2 pixels into one (`LaunchedApp.detail`, `MapDetail`). More would gain nothing, as four are all that one step
+averages. Everything counted in the display's pixels is multiplied: touches, the margin at the edges, what is covered, the keyboard's cursor.
+
+- **What it costs** on a Pixel 9 Pro XL, by its own power meters while the map is dragged: Waze's drawing takes 270 mW of the GPU, up from
+  170, and Google Maps' 190 up from 140. The processor does as much as before, and the 60 fps stay.
+- **Not on every phone and car.** The map may have a quarter more pixels than the phone's own screen, which is what its graphics are made
+  for. Past that it is 1.5 times, or none (`MapDetail.of`). It can be turned off ("Smooth maps").
+- **The same for as long as the app runs.** Waze is built anew by Android when its display's density changes.
+- **A card over the map shrinks it by more than two**, as the app is laid out larger there, and pixels were skipped: thin roads had gaps, before
+  this too. It is drawn at half its size first, and that to the card's (`shrunk`).
+- Only for maps. Other apps have smooth text and pictures by themselves, and a video would only cost more.
+
+Rejected: Android's own switch for it, `debug.egl.force_msaa`, which costs next to nothing. Waze's map stays black with it, and it is
+one switch for all apps of the phone.
