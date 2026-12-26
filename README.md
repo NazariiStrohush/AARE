@@ -14,8 +14,9 @@ and runs in that truck now.
 
 *All pictures are mockups with made-up data.*
 
-**On this page:** [Looks](#looks) · [Waze, YouTube and other phone apps](#waze-youtube-and-other-phone-apps) ·
-[Music and calls](#music-and-calls) · [The car and its battery](#the-car-and-its-battery) · [Speed](#speed) ·
+**On this page:** [Looks](#looks) · [Waze, Google Maps, YouTube and other phone apps](#waze-google-maps-youtube-and-other-phone-apps) ·
+[A keyboard for the car](#a-keyboard-for-the-car) · [Music and calls](#music-and-calls) ·
+[The car and its battery](#the-car-and-its-battery) · [Speed](#speed) ·
 [For developers](#for-developers) · [Get this version](#get-this-version) · [Not proven yet](#not-proven-yet) ·
 [AARE's own README](#aare)
 
@@ -25,9 +26,10 @@ and runs in that truck now.
 
 - **The map fills the screen** and the cards lie over it, at the side or along the bottom. Every style can do it.
 - **Three new styles of glass:** Clear frost, Clear gradient and Color flow, in the accent color you choose. Color flow's
-  colors drift like a lava lamp's while you are parked.
+  colors drift like a lava lamp's while you are parked, and come to rest when nobody touches the screen.
 - **Cards fold with a swipe,** one by one or all at once, and two stay open side by side where they have the room.
-- **A larger bar.** The phone's battery has its percent inside and is green while it charges.
+- **A larger bar.** The phone's battery has its percent inside and is green while it charges. In Color flow a white disc
+  means that something is on, and a button lights up under your finger.
 - **Richer cards:** weather with a forecast, the next days of the calendar, and music with a large cover.
 - **Now playing** has the cover on top and a progress bar as wide as the screen, which you can drag.
 - **Messages** leave room for their text. A swipe hides one, and it stays unread.
@@ -44,25 +46,49 @@ and runs in that truck now.
 ![Clear frost and Clear gradient](docs/screenshots/floating/clear.jpg)
 ![Now playing, before and after](docs/screenshots/floating/playing.jpg)
 ![A message, before and after](docs/screenshots/floating/message.jpg)
+![The microphone and the app grid on Color flow's bar, before and after](docs/screenshots/floating/bar-buttons.jpg)
 ![The light while the assistant listens](docs/screenshots/floating/listening.jpg)
 ![AARE, Android Auto, CarPlay, Material You, Frosted glass and Dark glass with the map across the screen](docs/screenshots/floating/themes.jpg)
 
 </details>
 
-### Waze, YouTube and other phone apps
+### Waze, Google Maps, YouTube and other phone apps
 
 These need [Shizuku](https://shizuku.rikka.app/) or root, like every phone app on AARE's car screen.
 
 - **Waze is the map on the dashboard.** It keeps its route when it goes between the dashboard and the whole screen. Its buttons are no
   longer cut off at the edges.
-- **Two fingers zoom it.** Phone apps used to get only the first finger.
-- **It no longer turns black** after a call, after the list of apps, or after a quick switch.
-- **It no longer flickers** when the cards fold or open.
+- **Google Maps has its real Android Auto screen,** made for cars, without root and without the Xposed module. It fills the map's
+  place, a card or the whole screen, and keeps its buttons out from under the cards. It takes the Android Auto app on the
+  phone, updated at least once. That one may be disabled.
+- **Smooth maps:** both are drawn with twice the pixels each way and averaged for the car's screen. Waze draws without
+  antialiasing, so its roads had steps. You can turn it off.
+- **Two fingers zoom the map.** Phone apps used to get only the first finger.
+- **Waze no longer turns black** after a call, after the list of apps, or after a quick switch.
+- **The map no longer flickers** when the cards fold or open.
 - **A video and the map together:** either one is large, with the other on a card. A tap swaps them. The driving rules stay
   as they are: a video stops while you drive, unless you turn on Passenger mode.
 - **Apps are whole again on the phone** after a drive, not stuck in the car's layout.
 
+![The same made-up streets, drawn once and four times as fine](docs/screenshots/floating/smooth-maps.jpg)
+
+*Drawn to show the difference, six times enlarged. It isn't a picture of Waze.*
+
 ![A video and the map together, on a tall and on a wide screen](docs/screenshots/floating/sharing.jpg)
+
+### A keyboard for the car
+
+Android hides every keyboard while the phone is locked, and on a drive it is. So the search in Waze did nothing. Now AARE brings its own.
+
+- **It works everywhere you type:** Waze, Google Maps, YouTube and other phone apps, car apps, replies, the media search, the list of
+  apps and web pages.
+- **In your phone's languages,** changed with the globe key. There are 27 layouts, with accents behind a long press.
+- **It fits every screen.** A low one goes without the row of digits, and on a wide one the keys stay near each other.
+- **It knows the field:** Latin letters for an address or a password, a pad for numbers, and the right Enter key.
+- **Your own keyboard is back** as soon as you type on the phone or leave the car.
+- The driving rules stay as they are: no typing while you drive, unless you turn on Passenger mode.
+
+<img src="docs/screenshots/floating/keyboard.jpg" width="620" alt="The keyboard in English, Ukrainian and German, for a phone number, and on a small and a wide screen">
 
 ### Music and calls
 
@@ -105,6 +131,18 @@ as the phone does, for a car that shows 60 frames a second at most.
 
 With a video beside the map the car gets 60 frames a second on average, and 59 in the worst second of a 31 second run.
 
+**Left alone,** Color flow's colors were all there was to draw. They rest now, 20 seconds after the last touch. AARE, the map app and
+Android's part in it, with the phone's screen off (100% is one core):
+
+| On the car's screen | CPU before | CPU now | Frames sent per second |
+|---|---|---|---|
+| The list of apps | 151% | 78% | 40 → 3 |
+| Google Maps, standing | 122% | 75% | 31 → 10 |
+| Waze, standing | 141% | 120% | 33 → 22 |
+
+**Smooth maps cost a little:** while you drag the map, the phone's graphics chip takes 269 mW instead of 171 with Waze, and 191 instead of
+142 with Google Maps. The CPU does as much as before, and Waze stays at 60 frames a second.
+
 ### For developers
 
 - The desktop head unit can be the Ford: `--car ford-15.5`, with its slow restart of music (`--slow-restart`) and a battery that
@@ -143,6 +181,11 @@ To get the look in the pictures, pick the "Over map: bottom" layout and the Colo
 
 - Whether **Warm up battery** really warms one. Its messages match those of Google Maps, but the truck doesn't say what it does.
 - The F-150 Lightning **doesn't give its battery's temperature**, not even when asked, so the card and the bar can't show it there.
+- **Google Maps' own screen, the keyboard and smooth maps** were tested with the computer's head unit, set up as the
+  F-150 Lightning. They aren't confirmed in the truck yet.
+- While **Google Maps** guides on its own screen, its next turn isn't shown over other apps or in the car's cluster, and it doesn't know the
+  battery's charge.
+- **The keyboard** can't type Japanese, Chinese or Korean.
 - **Zooming with two fingers** works on the computer's head unit. The truck does send both fingers, but how the
   map followed there isn't known yet.
 - It was tried in **one car and with one phone** (Android 17). The pull request lists what was tested, and how.
