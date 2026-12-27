@@ -42,6 +42,11 @@ and runs in that truck now.
 
 ![Color flow in eight accent colors](docs/screenshots/floating/colors.jpg)
 
+**Color flow with music** (turn the sound on). The strip under the car's screen shows the sound, and how fast the colors move, measured from the
+picture. Filmed on the computer's head unit with a made-up tune. The map, the apps and the calendar are blurred.
+
+https://github.com/user-attachments/assets/9237dac7-62c3-40f3-9c0f-80de9db2728d
+
 <details>
 <summary>More pictures: the other glass styles, now playing, messages, the assistant's light, and the styles that are no glass</summary>
 
