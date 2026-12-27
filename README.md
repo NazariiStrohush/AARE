@@ -152,7 +152,7 @@ played back on the computer's head unit:
 | Pulling up Waze's search list, with the phone's screen off | Before | Now |
 |---|---|---|
 | Pictures a second | 50–51 | 60 |
-| Jumps of 60 pixels or more, in 8 drags | 8 | 0 |
+| Jumps of 60 pixels or more, in 13 drags | 8 | 0 |
 | Longest standstill in the middle of a pull, in 3 even ones | 0.77 s | 0.07 s |
 
 **Left alone,** Color flow's colors were all there was to draw. They rest now, 20 seconds after the last touch. AARE, the map app and
