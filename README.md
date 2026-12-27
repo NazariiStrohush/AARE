@@ -39,7 +39,7 @@ and runs in that truck now.
   wrote it.
 - **A light follows your voice** while the assistant listens.
 - **The older styles have it too:** with cards that stand apart, the map goes on between them and around them, clear and not blurred.
-- **The handles that fold the cards can hide.** They come back for a moment when you touch the cards, and work all the time.
+- **The handles that fold the cards can hide.** They show for a moment after a card folds or opens, and work all the time.
 - **Easier to hit and to read:** small buttons take the touches of large ones, and small text is larger.
 
 <img src="docs/screenshots/floating/folding.jpg" width="620" alt="Cards open and folded, at the side and at the bottom">
