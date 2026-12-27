@@ -9,7 +9,8 @@ and runs in that truck now.
 > [this pull request](https://github.com/prototux/AARE/pull/650), with every detail and measurement.
 > The Obtainium button and the releases [further down](#aare) are AARE's own and don't have them.
 >
-> **[Install this version on your phone, step by step](#install-it-on-your-phone).** Any phone with Android 7 or newer, no root.
+> **[Download the app](https://github.com/NazariiStrohush/AARE/releases/latest)** and [install it on your phone, step by step](#install-it-on-your-phone). Any phone with
+> Android 7 or newer, no root.
 
 <img src="docs/screenshots/floating/tall.png" width="620" alt="The map across the whole screen, with weather, calendar and music on glass over it">
 
@@ -37,6 +38,8 @@ and runs in that truck now.
 - **Messages** leave room for their text. A swipe hides one, and it stays unread. A reply arrives also when another message came while you
   wrote it.
 - **A light follows your voice** while the assistant listens.
+- **The older styles have it too:** with cards that stand apart, the map goes on between them and around them, clear and not blurred.
+- **The handles that fold the cards can hide.** They come back for a moment when you touch the cards, and work all the time.
 - **Easier to hit and to read:** small buttons take the touches of large ones, and small text is larger.
 
 <img src="docs/screenshots/floating/folding.jpg" width="620" alt="Cards open and folded, at the side and at the bottom">
@@ -74,6 +77,8 @@ These need [Shizuku](https://shizuku.rikka.app/) or root, like every phone app o
 - **Two fingers zoom the map.** Phone apps used to get only the first finger.
 - **Waze no longer turns black** after a call, after the list of apps, or after a quick switch.
 - **The map no longer flickers** when the cards fold or open.
+- **No more standing still with the phone's screen off.** Waze could freeze for most of a second while you pulled up its search list
+  ([measured](#speed)).
 - **Home means home.** After a search in Waze the home button leaves it for good. Waze used to come right back.
 - **A video and the map together:** either one is large, with the other on a card. A tap swaps them. The driving rules stay
   as they are: a video stops while you drive, unless you turn on Passenger mode.
@@ -140,6 +145,16 @@ as the phone does, for a car that shows 60 frames a second at most.
 
 With a video beside the map the car gets 60 frames a second on average, and 59 in the worst second of a 31 second run.
 
+**Waze used to stumble while the phone's screen was off.** Android then makes up the signal that tells an app when to draw, and Waze missed a part of those.
+Your finger moved on, the list stood still, and then it jumped. AARE has Android take the real signal again now. The same drags as in the truck,
+played back on the computer's head unit:
+
+| Pulling up Waze's search list, with the phone's screen off | Before | Now |
+|---|---|---|
+| Pictures a second | 50–51 | 60 |
+| Jumps of 60 pixels or more, in 8 drags | 8 | 0 |
+| Longest standstill in the middle of a pull, in 3 even ones | 0.77 s | 0.07 s |
+
 **Left alone,** Color flow's colors were all there was to draw. They rest now, 20 seconds after the last touch. AARE, the map app and
 Android's part in it, with the phone's screen off (100% is one core):
 
@@ -193,7 +208,7 @@ The differences are smaller than those between two sessions of the same version.
 
 - The desktop head unit can be the Ford: `--car ford-15.5`, with its slow restart of music (`--slow-restart`) and a battery that
   takes its time to be known (`--electric --battery-after`).
-- It swipes, pinches and films by script, plays a WAV file as the car's microphone, and records what the phone sends.
+- It swipes, drags, pinches and films by script, plays back the touches of a drive that the app recorded, plays a WAV file as the car's microphone, and records what the phone sends.
 - The connection log tells which app plays and whether it is heard, without titles, and which video sizes the car offers.
 - Why things are as they are, with the measurements:
   [docs/decisions.md](docs/decisions.md).
@@ -202,17 +217,16 @@ The differences are smaller than those between two sessions of the same version.
 
 <a id="get-this-version"></a>
 
-It runs on Android 7 and newer, without root, and nothing on the phone is erased. There is no ready app to download yet, so a computer
-builds it once (steps 1 to 3). The rest happens on the phone.
+It runs on Android 7 and newer, without root, and nothing on the phone is erased. You don't need a computer.
 
-1. [Get the tools](#1-get-the-tools)
-2. [Build the app](#2-build-the-app), or [let GitHub build it](#no-tools-let-github-build-it)
-3. [Put it on the phone](#3-put-it-on-the-phone)
-4. [Set it up](#4-set-it-up)
-5. [Waze, Google Maps and YouTube](#5-waze-google-maps-and-youtube)
-6. [Connect to the car](#6-connect-to-the-car)
+1. [Download the app](#1-download-the-app)
+2. [Put it on the phone](#2-put-it-on-the-phone)
+3. [Set it up](#3-set-it-up)
+4. [Waze, Google Maps and YouTube](#4-waze-google-maps-and-youtube)
+5. [Connect to the car](#5-connect-to-the-car)
 
-Then: [updates](#updates) · [back to Google's Android Auto](#back-to-googles-android-auto) · [when something doesn't work](#when-something-doesnt-work)
+Then: [updates](#updates) · [back to Google's Android Auto](#back-to-googles-android-auto) · [when something doesn't work](#when-something-doesnt-work) ·
+[build it yourself](#build-it-yourself)
 
 > [!NOTE]
 > This version was driven with one phone, on Android 17, over USB in a Ford F-150 Lightning. For other phones, the steps come from the
@@ -228,7 +242,141 @@ Then: [updates](#updates) · [back to Google's Android Auto](#back-to-googles-an
 | 12 | Also, with [Shizuku](https://shizuku.rikka.app/): Waze, Google Maps, YouTube and other phone apps, and directions on their own channel |
 | 13 and newer | Also the clear glass and the drifting colors of the new styles, as in the pictures |
 
-### 1. Get the tools
+### 1. Download the app
+
+Open the **[latest release](https://github.com/NazariiStrohush/AARE/releases/latest)** on the phone and download the file that ends in `.apk`, about 7 MB. The other files there are for a computer.
+
+It is signed with this fork's own key. `apksigner verify --print-certs` shows this SHA-256 digest:
+`e801cea7cd6ac2bf817a325a21fb79a3a895241d411320ee05a14605aee5c23c`
+
+### 2. Put it on the phone
+
+> [!IMPORTANT]
+> Do you have AARE from its own releases, or one that you built? It is signed with another key. Save its settings first (*Advanced > Settings backup > Export…*), uninstall
+> it, and load them back afterwards. The certificate, the cars you trust and Passenger mode aren't in that file.
+
+**As a file:** open the downloaded `.apk` on the phone. Android asks once to let the browser or the file manager install unknown apps. Play Protect may warn
+about an app it doesn't know.
+
+**With a cable,** if the phone refuses the file. Android puts fewer obstacles in this way:
+
+1. On the phone, open *Settings > About phone* and tap *Build number* seven times. On a Samsung it is in *About phone > Software information*.
+2. Turn on *USB debugging* in *Developer options* (on a Pixel in *Settings > System*).
+3. Get Google's [platform tools](https://developer.android.com/tools/releases/platform-tools) for the computer and unzip them.
+4. Connect the phone to the computer and accept the question on its screen.
+5. Open a terminal in the unzipped folder and type this, with the path of the file you downloaded:
+
+   ```sh
+   ./adb install -r path/to/the/downloaded.apk
+   ```
+
+   In PowerShell on Windows it starts with `.\adb.exe`.
+
+If `adb devices` doesn't list the phone, Windows may need [the phone maker's USB driver](https://developer.android.com/studio/run/oem-usb), and Linux
+[a rule for USB](https://developer.android.com/studio/run/device).
+
+**On some phones, do this first:**
+
+| Phone | What to change |
+|---|---|
+| Samsung | Turn off *Settings > Security and privacy > Auto Blocker*. It [stops apps from files and commands over USB](https://www.samsung.com/us/support/answer/ANS10003636/). You can turn it on again when you are done; turn it off for each update |
+| Xiaomi, Redmi, POCO | In *Developer options*, also turn on *USB debugging (Security settings)*. If Shizuku can't be paired, set the notification shade to the *Android* style |
+| OPPO, OnePlus | In *Developer options*, turn off *Permission monitoring* |
+| Huawei | In *Developer options*, turn on *Allow ADB debugging options in "Charge only" mode* |
+
+The last three are [Shizuku's advice](https://shizuku.rikka.app/guide/setup/), for step 4.
+
+**Google's new rule for app developers.** In 2027 Google starts to limit apps from developers it hasn't verified, worldwide. Installing with a cable, as above,
+[stays free of it](https://developer.android.com/developer-verification/guides/faq). For a file, Android will have a one-time switch with a day's wait.
+
+### 3. Set it up
+
+Do this at home. You don't need the car yet.
+
+1. Open AARE and go through **Finish setting up**: *Permissions*, *Notification access* and *Car audio*. Notification access brings the messages, the next turn
+   and what is playing.
+   <br>Does Android call it a *restricted setting*? That happens from Android 13 on, with an app from a file. Open *Settings > Apps > AARE*, tap ⋮ and
+   *Allow restricted settings*, then try again.
+2. **Get the certificate:** *Advanced > Phone certificates > Download certificate*. Most cars, Ford's SYNC 4 among them, only accept a phone that shows
+   the one of Google's Android Auto. AARE takes it from [a project that extracts it](https://github.com/iscle/android-auto-certificates).
+3. **Choose the look:** *Car screen > Look*. For the pictures on this page, take the theme *Color flow* and the layout *Over map: bottom*, or *Over map: side*
+   on a wide screen.
+4. Tap **Preview car screen** to see it on the phone.
+
+### 4. Waze, Google Maps and YouTube
+
+These need Android 12 and [Shizuku](https://shizuku.rikka.app/download/), a free app that gives others the rights of a USB cable, without root. Without it you
+still have navigation apps such as CoMaps and OsmAnd, and the next turn of Google Maps and Waze.
+
+**Start Shizuku**
+
+1. Install it from [its download page](https://shizuku.rikka.app/download/) and join a Wi-Fi network.
+2. Turn on *Wireless debugging* in *Developer options*. No such options yet? Tap *Build number* seven times, as in [step 2](#2-put-it-on-the-phone).
+3. In Shizuku, choose *Pairing*. In *Wireless debugging*, tap *Pair device with pairing code*, and type the code into Shizuku's notification. This is only needed once.
+4. Tap *Start* in Shizuku.
+
+**It has to be started again each time the phone restarts.** From Android 13 on, Shizuku 13.6 can
+[do that by itself](https://github.com/RikkaApps/Shizuku/releases/tag/v13.6.0) on a Wi-Fi you trust.
+
+**Then, in AARE**
+
+1. In *Car audio*, allow Shizuku. Music and directions now go to the car separately, and the phone stays quiet.
+2. Open **Apps > Apps on the car screen (advanced)** and turn on *Launch phone apps on the car screen*.
+3. Turn on the apps you want. For **Waze**, set *While driving* to *Navigation*: it becomes the map behind the cards.
+4. **Google Maps** is in the car by itself, with its own Android Auto screen. Don't turn it on in the list above, or you get the phone's app. It needs the
+   *Android Auto* app on the phone, updated at least once in the Play Store.
+5. **YouTube Music** doesn't need to be in that list. It plays with the notification access from step 3.
+
+### 5. Connect to the car
+
+Try it **parked** the first time.
+
+1. **Keep Google's Android Auto from taking the car.** With Shizuku: *Connection > Google's Android Auto > Stop Android Auto taking the car*. Nothing is
+   uninstalled, and the same place turns it on again. Without Shizuku, Android asks which app to use when you plug in: choose *AARE* and *Always*.
+2. **With a cable:** plug the phone into the car's USB port for Android Auto, with a cable that carries data.
+   <br>**Wireless:** pair the phone with the car over Bluetooth, and leave *Connection > Wireless* on. Android 17 also needs the *Local network* permission, which is part of
+   *Permissions*.
+3. The first time over USB, AARE asks whether to trust the car. Tap **Trust** in the notification, or *Trust this head unit* in AARE, then
+   unplug the phone and plug it in again.
+4. The car's screen shows AARE. If it doesn't, look [below](#when-something-doesnt-work).
+
+The screen follows Android Auto's driving rules: no typing and no video while the car moves. *Passenger mode* lifts them, for a passenger only. The driver must not use the screen.
+
+### Updates
+
+Download the newer file from the [releases](https://github.com/NazariiStrohush/AARE/releases) and open it. Your settings stay. [Obtainium](https://obtainium.imranr.dev/) can tell you about new ones: add
+`https://github.com/NazariiStrohush/AARE` there.
+
+### Back to Google's Android Auto
+
+Choose *Connection > Google's Android Auto > Enable Android Auto again*, if you had stopped it, and uninstall AARE. **In this order:** without AARE, that button is gone.
+The car then finds Android Auto as before.
+
+### When something doesn't work
+
+| What you see | What to do |
+|---|---|
+| *App not installed*, or `INSTALL_FAILED_UPDATE_INCOMPATIBLE` | An AARE with another key is installed. Save its settings and uninstall it |
+| The phone refuses the file | See the table of phones in step 2, or use a cable |
+| The car refuses the phone, or the log says *status -3* | Download the certificate (step 3), then connect again |
+| The car opens Google's Android Auto | Step 5, number 1 |
+| The car shows AARE's icon and a black screen | Fill in *Connection > Phone Bluetooth address* |
+| No sound in the car | *Car audio* shows what is missing. Most often, Shizuku wasn't started after a restart |
+| Waze or YouTube says *no root or Shizuku* | Start Shizuku |
+| Google Maps isn't in the car's list | Update *Android Auto* in the Play Store, and start Shizuku |
+| `SDK location not found`, while building | `ANDROID_HOME` isn't set in this terminal |
+| `No JDK 17-21 found`, while building | Install JDK 21. The one in Android Studio may be too new |
+| Wireless doesn't connect with a VPN on | Leave AARE out of the VPN ([how](https://github.com/prototux/AARE/wiki/Troubleshooting#vpn)) |
+
+More is in AARE's [Troubleshooting](https://github.com/prototux/AARE/wiki/Troubleshooting) and [Car audio](https://github.com/prototux/AARE/wiki/Car-audio) pages. *Advanced >
+Connection log* tells what happened. Read it before you post it. If you ask on AARE's
+[Discord server](https://discord.gg/FHVPUWHU6E), say that you use this fork.
+
+### Build it yourself
+
+You don't need this to use the app.
+
+#### Get the tools
 
 You need a Mac, a Windows PC or a Linux computer with these three:
 
@@ -238,7 +386,7 @@ You need a Mac, a Windows PC or a Linux computer with these three:
 - **[Android Studio](https://developer.android.com/studio)**, for the Android SDK. Open it once and let it finish its setup. Then install
   *Android 17 (API level 37)* in *Settings > Languages & Frameworks > Android SDK*.
 
-### 2. Build the app
+#### Build the app
 
 **On a Mac or Linux,** in a terminal:
 
@@ -268,9 +416,13 @@ $env:AARE_KEY_ALIAS = "androiddebugkey"; $env:AARE_KEY_PASSWORD = "android"
 .\gradlew.bat :app:assembleRelease
 ```
 
-The app is now `app/build/outputs/apk/release/app-release.apk`, about 7 MB.
+The app is now `app/build/outputs/apk/release/app-release.apk`, about 7 MB. Install it as in [step 2](#2-put-it-on-the-phone). For a newer version, run `git pull` in
+the `AARE` folder and the same commands again, without `git clone`.
 
 Keep the file `debug.keystore` in the `.android` folder of your home folder. Android only takes an update that is signed with the same key.
+
+The app that you build may tell you about a new release. That is the original, without the changes on this page, and Android won't install it over this version. You can
+turn the notice off in *Connection > Check for updates*.
 
 #### No tools? Let GitHub build it
 
@@ -285,141 +437,13 @@ tried it with a copy of this version yet.
 This is a debug build. It is slower than the numbers above, and each one is signed with a new key. Before you install a newer one, save your
 settings (*Advanced > Settings backup > Export…*) and uninstall the old one.
 
-### 3. Put it on the phone
-
-> [!IMPORTANT]
-> Do you have AARE from its own releases? It is signed with another key. Save its settings first (*Advanced > Settings backup > Export…*), uninstall
-> it, and load them back afterwards. The certificate, the cars you trust and Passenger mode aren't in that file.
-
-**With a cable** (the better way, because Android puts fewer obstacles in it):
-
-1. On the phone, open *Settings > About phone* and tap *Build number* seven times. On a Samsung it is in *About phone > Software information*.
-2. Turn on *USB debugging* in *Developer options* (on a Pixel in *Settings > System*).
-3. Connect the phone to the computer and accept the question on its screen.
-4. In the same terminal as before:
-
-   ```sh
-   "$ANDROID_HOME/platform-tools/adb" install -r app/build/outputs/apk/release/app-release.apk
-   ```
-
-   On Windows it starts with `& "$env:ANDROID_HOME\platform-tools\adb.exe"`.
-
-If `adb devices` doesn't list the phone, Windows may need [the phone maker's USB driver](https://developer.android.com/studio/run/oem-usb), and Linux
-[a rule for USB](https://developer.android.com/studio/run/device).
-
-**As a file:** copy the `.apk` to the phone and open it in its file manager. Android asks once to let that app install unknown apps. Play Protect may warn
-about an app it doesn't know.
-
-**On some phones, do this first:**
-
-| Phone | What to change |
-|---|---|
-| Samsung | Turn off *Settings > Security and privacy > Auto Blocker*. It [stops apps from files and commands over USB](https://www.samsung.com/us/support/answer/ANS10003636/). You can turn it on again when you are done; turn it off for each update |
-| Xiaomi, Redmi, POCO | In *Developer options*, also turn on *USB debugging (Security settings)*. If Shizuku can't be paired, set the notification shade to the *Android* style |
-| OPPO, OnePlus | In *Developer options*, turn off *Permission monitoring* |
-| Huawei | In *Developer options*, turn on *Allow ADB debugging options in "Charge only" mode* |
-
-The last three are [Shizuku's advice](https://shizuku.rikka.app/guide/setup/), for step 5.
-
-**Google's new rule for app developers.** In 2027 Google starts to limit apps from developers it hasn't verified, worldwide. Installing with a cable, as above,
-[stays free of it](https://developer.android.com/developer-verification/guides/faq). For a file, Android will have a one-time switch with a day's wait.
-
-### 4. Set it up
-
-Do this at home. You don't need the car yet.
-
-1. Open AARE and go through **Finish setting up**: *Permissions*, *Notification access* and *Car audio*. Notification access brings the messages, the next turn
-   and what is playing.
-   <br>Does Android call it a *restricted setting*? That happens from Android 13 on, with an app from a file. Open *Settings > Apps > AARE*, tap ⋮ and
-   *Allow restricted settings*, then try again.
-2. **Get the certificate:** *Advanced > Phone certificates > Download certificate*. Most cars, Ford's SYNC 4 among them, only accept a phone that shows
-   the one of Google's Android Auto. AARE takes it from [a project that extracts it](https://github.com/iscle/android-auto-certificates).
-3. **Choose the look:** *Car screen > Look*. For the pictures on this page, take the theme *Color flow* and the layout *Over map: bottom*, or *Over map: side*
-   on a wide screen.
-4. Tap **Preview car screen** to see it on the phone.
-
-### 5. Waze, Google Maps and YouTube
-
-These need Android 12 and [Shizuku](https://shizuku.rikka.app/download/), a free app that gives others the rights of a USB cable, without root. Without it you
-still have navigation apps such as CoMaps and OsmAnd, and the next turn of Google Maps and Waze.
-
-**Start Shizuku**
-
-1. Install it from [its download page](https://shizuku.rikka.app/download/) and join a Wi-Fi network.
-2. Turn on *Wireless debugging* in *Developer options*.
-3. In Shizuku, choose *Pairing*. In *Wireless debugging*, tap *Pair device with pairing code*, and type the code into Shizuku's notification. This is only needed once.
-4. Tap *Start* in Shizuku.
-
-**It has to be started again each time the phone restarts.** From Android 13 on, Shizuku 13.6 can
-[do that by itself](https://github.com/RikkaApps/Shizuku/releases/tag/v13.6.0) on a Wi-Fi you trust.
-
-**Then, in AARE**
-
-1. In *Car audio*, allow Shizuku. Music and directions now go to the car separately, and the phone stays quiet.
-2. Open **Apps > Apps on the car screen (advanced)** and turn on *Launch phone apps on the car screen*.
-3. Turn on the apps you want. For **Waze**, set *While driving* to *Navigation*: it becomes the map behind the cards.
-4. **Google Maps** is in the car by itself, with its own Android Auto screen. Don't turn it on in the list above, or you get the phone's app. It needs the
-   *Android Auto* app on the phone, updated at least once in the Play Store.
-5. **YouTube Music** doesn't need to be in that list. It plays with the notification access from step 4.
-
-### 6. Connect to the car
-
-Try it **parked** the first time.
-
-1. **Keep Google's Android Auto from taking the car.** With Shizuku: *Connection > Google's Android Auto > Stop Android Auto taking the car*. Nothing is
-   uninstalled, and the same place turns it on again. Without Shizuku, Android asks which app to use when you plug in: choose *AARE* and *Always*.
-2. **With a cable:** plug the phone into the car's USB port for Android Auto, with a cable that carries data.
-   <br>**Wireless:** pair the phone with the car over Bluetooth, and leave *Connection > Wireless* on. Android 17 also needs the *Local network* permission, which is part of
-   *Permissions*.
-3. The first time over USB, AARE asks whether to trust the car. Tap **Trust** in the notification, or *Trust this head unit* in AARE, then
-   unplug the phone and plug it in again.
-4. The car's screen shows AARE. If it doesn't, look [below](#when-something-doesnt-work).
-
-The screen follows Android Auto's driving rules: no typing and no video while the car moves. *Passenger mode* lifts them, for a passenger only. The driver must not use the screen.
-
-### Updates
-
-```sh
-cd AARE
-git pull
-```
-
-Then run the commands of step 2 again, without `git clone`, and install as in step 3. Your settings stay.
-
-AARE may tell you about a new release. That is the original, without the changes on this page, and Android won't install it over this version. You can turn the
-notice off in *Connection > Check for updates*.
-
-### Back to Google's Android Auto
-
-Choose *Connection > Google's Android Auto > Enable Android Auto again*, if you had stopped it, and uninstall AARE. **In this order:** without AARE, that button is gone.
-The car then finds Android Auto as before.
-
-### When something doesn't work
-
-| What you see | What to do |
-|---|---|
-| `SDK location not found` | `ANDROID_HOME` isn't set in this terminal. See step 2 |
-| `No JDK 17-21 found` | Install JDK 21. The one in Android Studio may be too new |
-| `INSTALL_FAILED_UPDATE_INCOMPATIBLE` | An AARE with another key is installed. Save its settings and uninstall it |
-| The phone refuses the file | See the table of phones in step 3 |
-| The car refuses the phone, or the log says *status -3* | Download the certificate (step 4), then connect again |
-| The car opens Google's Android Auto | Step 6, number 1 |
-| The car shows AARE's icon and a black screen | Fill in *Connection > Phone Bluetooth address* |
-| No sound in the car | *Car audio* shows what is missing. Most often, Shizuku wasn't started after a restart |
-| Waze or YouTube says *no root or Shizuku* | Start Shizuku |
-| Google Maps isn't in the car's list | Update *Android Auto* in the Play Store, and start Shizuku |
-| Wireless doesn't connect with a VPN on | Leave AARE out of the VPN ([how](https://github.com/prototux/AARE/wiki/Troubleshooting#vpn)) |
-
-More is in AARE's [Troubleshooting](https://github.com/prototux/AARE/wiki/Troubleshooting) and [Car audio](https://github.com/prototux/AARE/wiki/Car-audio) pages. *Advanced >
-Connection log* tells what happened. Read it before you post it. If you ask on AARE's
-[Discord server](https://discord.gg/FHVPUWHU6E), say that you use this fork.
-
 ## Not proven yet
 
 - Whether **Warm up battery** really warms one. Its messages match those of Google Maps, but the truck doesn't say what it does.
 - The F-150 Lightning **doesn't give its battery's temperature**, not even when asked, so the card and the bar can't show it there.
 - **Google Maps' own screen, the keyboard and smooth maps** were tested with the computer's head unit, set up as the
   F-150 Lightning. They aren't confirmed in the truck yet.
+- **Waze with the phone's screen off** runs smoothly on the computer's head unit, with touches recorded in the truck. The fix hasn't been in the truck yet.
 - **Moving to the music** was tried on the computer's head unit, with a drum and one short piece of music. It hasn't been in the truck, or tried with
   a streaming app yet.
 - **A stalled cable** was only tested on the computer. The truck's USB connection dropped a few times, and why isn't known yet.
