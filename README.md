@@ -33,6 +33,10 @@ and runs in that truck now.
 - **Cards fold with a swipe,** one by one or all at once, and two stay open side by side where they have the room.
 - **A larger bar.** The phone's battery has its percent inside and is green while it charges. In Color flow a white disc
   means that something is on, and a button lights up under your finger.
+- **The bar says which mobile network it is:** E, H+, 4G, 4G+ or 5G beside the signal, as it changes (Android 12 and later, every
+  15 seconds before).
+- **The bar's panel comes out from behind the bar,** and is never seen through. The whole status area opens it, not only the small
+  bell, and the bell's number is no longer cut off.
 - **Richer cards:** weather with a forecast, the next days of the calendar, and music with a large cover.
 - **Now playing** has the cover on top and a progress bar as wide as the screen, which you can drag.
 - **Messages** leave room for their text. A swipe hides one, and it stays unread. A reply arrives also when another message came while you
@@ -110,6 +114,9 @@ Android hides every keyboard while the phone is locked, and on a drive it is. So
 - **Like and dislike** on the music card, for players that take them.
 - **Music is heard from the start of a drive.** Android 17 and Ford's SYNC 4 each had a way of keeping it silent.
 - **It comes back by itself after a call.**
+- **The next song comes in one step.** The card waits until it has the cover and the artist, so it no longer flickers.
+- **Play starts the player** that the card names, also when Android had ended it. A press that YouTube Music takes and then
+  forgets is made again.
 - **The voice button** also opens assistants such as ChatGPT.
 
 ![The wide music card, before and after](docs/screenshots/floating/player.jpg)
@@ -201,6 +208,11 @@ The differences are smaller than those between two sessions of the same version.
 ### Connection
 
 - **A cable that stalls for a moment** no longer leaves the car's picture and sound behind. What had piled up all had to go through first.
+- **Wireless connects sooner** after the car starts, and isn't given up after one failure with a car it was connected to before.
+- **The picture is sharp again sooner** after a jam on the link: after about 50 seconds instead of more than three minutes.
+- **Get back to 4G sooner** (off by default; Android 12 and later, with Shizuku or root). When the phone is stuck on 2G or has no
+  service, AARE turns "Allow 2G" off for a few seconds, so the phone looks for a better network. It can't be called on 2G
+  meanwhile, and it never does this during a call.
 - **Nothing runs on after a drive.** AARE's helper for the sound was still there two days later, with the code from before the last updates.
 - **The connection log tells more** when a connection fails: how long ago the car last asked for a sign of life, and how fast the phone answered.
 
@@ -443,6 +455,9 @@ settings (*Advanced > Settings backup > Export…*) and uninstall the old one.
 - The F-150 Lightning **doesn't give its battery's temperature**, not even when asked, so the card and the bar can't show it there.
 - **Google Maps' own screen, the keyboard and smooth maps** were tested with the computer's head unit, set up as the
   F-150 Lightning. They aren't confirmed in the truck yet.
+- **Connecting sooner, the song in one step and the sharp picture** are checked by unit tests. In the truck, only the earlier second
+  try after it hung up Bluetooth has been seen so far.
+- **Get back to 4G sooner** was tried on the phone, held on 2G on purpose, and not yet where the truck lost 4G.
 - **Waze with the phone's screen off** runs smoothly on the computer's head unit, with touches recorded in the truck. The fix hasn't been in the truck yet.
 - **Moving to the music** was tried on the computer's head unit, with a drum and one short piece of music. It hasn't been in the truck, or tried with
   a streaming app yet.
