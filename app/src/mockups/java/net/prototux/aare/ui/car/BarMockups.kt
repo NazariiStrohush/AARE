@@ -34,6 +34,9 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import net.prototux.aare.Settings
 import net.prototux.aare.car.BatteryWarmUp
 import net.prototux.aare.car.CarData
+import net.prototux.aare.car.MobileNetwork
+import net.prototux.aare.car.MobileSignal
+import net.prototux.aare.car.MobileSignals
 import net.prototux.aare.media.SongRating
 import net.prototux.aare.ui.theme.CarTheme
 import net.prototux.aare.ui.theme.CarThemes
@@ -51,7 +54,15 @@ class BarMockups {
     @Test fun battery() = shot(64)
     @Test fun low() = shot(9)
     @Test fun recents() = shot(100, charging = true, recent = true)
+    @Test fun edge() = shot(100, charging = true, recent = true, network = MobileNetwork.EDGE)
+    @Test fun ltePlus() = shot(100, charging = true, recent = true, network = MobileNetwork.LTE_PLUS)
+    @Test fun noNetwork() = shot(100, charging = true, recent = true, network = null)
     /** The microphone while it listens: a white disc, as the app that is open has, or red where it is what stops it. */
+    @Test fun unseen() = shot(64) { unseen = 3 }
+    @Test fun unseenMany() = shot(64) { unseen = 12 }
+    @Test fun unseenOnTheLeft() = shot(64) { unseen = 12; driverOnRight = true }
+    @Test fun unseenSide() = wide { railBottom = false; unseen = 12 }
+    @Test fun unseenClassic() = wide { layout = CarLayout.CLASSIC; unseen = 12 }
     @Test fun listening() = shot(64) { listening = true; assistantStopStyle = Settings.ASSISTANT_STOP_RED_STOP }
     @Test fun listeningStops() = shot(64) { listening = true; assistantStopStyle = Settings.ASSISTANT_STOP_VOICE_BUTTON }
     @Test fun compact() = shot(64, charging = true) { compactRail = true }
@@ -102,6 +113,32 @@ class BarMockups {
     private fun screen(width: Int, height: Int, dpi: Int) =
         DeviceConfig.PIXEL_5.copy(screenWidth = width, screenHeight = height, density = Density.create(dpi), orientation = ScreenOrientation.LANDSCAPE, softButtons = false)
 
+    /** Every kind of network, large and small, on dark and on light. */
+    @Test fun networks() = paparazzi.snapshot {
+        Column {
+            for (night in listOf(true, false)) CarTheme(night = night, theme = CarThemes.byId("aare")) {
+                Column(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface).padding(24.dp), Arrangement.spacedBy(16.dp)) {
+                    for (size in StatusSize.entries) for (wifi in listOf(false, true)) Row(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                        for (network in MobileNetwork.entries + null) NetworkStatusIcons(PhoneStatusInfo(MobileSignal(if (network == null) 0 else 3, network), wifi, 64, false), size)
+                    }
+                }
+            }
+        }
+    }
+
+    /** The bell with no news, with some and with many, large and small, as a button and in the status area. */
+    @Test fun bells() = paparazzi.snapshot {
+        Column {
+            for (night in listOf(true, false)) CarTheme(night = night, theme = CarThemes.byId("aare")) {
+                Column(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface).padding(24.dp), Arrangement.spacedBy(16.dp)) {
+                    for (size in StatusSize.entries) Row(horizontalArrangement = Arrangement.spacedBy(24.dp), verticalAlignment = Alignment.CenterVertically) {
+                        for (onClick in listOf<(() -> Unit)?>(null, { })) for (count in listOf(0, 1, 4, 9, 12)) NotificationBell(CarUiState().apply { unseen = count }, size, onClick)
+                    }
+                }
+            }
+        }
+    }
+
     /** Every look of the battery, large and small, on dark and on light. */
     @Test fun batteries() = paparazzi.snapshot {
         Column {
@@ -116,7 +153,9 @@ class BarMockups {
         }
     }
 
-    private fun shot(battery: Int, charging: Boolean = false, theme: String = "color_flow", night: Boolean = true, recent: Boolean = false, change: CarUiState.() -> Unit = {}) {
+    private fun shot(battery: Int, charging: Boolean = false, theme: String = "color_flow", night: Boolean = true, recent: Boolean = false,
+        network: MobileNetwork? = MobileNetwork.LTE, change: CarUiState.() -> Unit = {}) {
+        (MobileSignals.javaClass.getDeclaredField("_state").apply { isAccessible = true }.get(MobileSignals) as MutableStateFlow<MobileSignal?>).value = MobileSignal(3, network)
         val state = MinimizeMockups.state().apply {
             this.night = night
             this.theme = CarThemes.byId(theme)

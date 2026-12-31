@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -32,6 +33,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.asImageBitmap
@@ -66,11 +68,14 @@ internal fun ClassicShell(
     Surface(color = MaterialTheme.colorScheme.background, modifier = Modifier.fillMaxSize().carBackdrop()) {
         BoxWithConstraints(Modifier.fillMaxSize().then(modifier)) {
             Column(Modifier.fillMaxSize()) {
-                Row(Modifier.fillMaxWidth().height(40.dp).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.fillMaxWidth().height(40.dp).padding(start = 16.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                     if (state.chrome.clock) Clock()
                     Spacer(Modifier.weight(1f))
-                    WarmUpSign(Modifier.padding(end = 10.dp))
-                    PhoneStatusIcons(state.chrome)
+                    // As the bell at the other end of the screen: the control panel. A knob has the bell, and would start here.
+                    Row(Modifier.fillMaxHeight().focusProperties { canFocus = false }.opensPanel(actions).padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        WarmUpSign(Modifier.padding(end = 10.dp))
+                        PhoneStatusIcons(state.chrome)
+                    }
                 }
                 ContentArea(state, actions, appContent, navMap, Modifier.weight(1f).fillMaxWidth(), launcherHome = true)
                 if (!state.barHideable) BottomBar(state, actions)
@@ -137,7 +142,7 @@ private fun ActivityPill(state: CarUiState, actions: CarActions) {
         media != null && screen != media.id -> Row(pill.padding(start = 8.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.clip(CircleShape).carClickable(CircleShape) { actions.openApp(media) }) { AppIcon(media, 52) }
             RoundIcon(Icons.Rounded.SkipPrevious, stringResource(R.string.media_action_previous), filled = false) { actions.mediaPrevious() }
-            RoundIcon(if (np?.playing == true) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+            RoundIcon(if (np?.playWanted == true) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
                 stringResource(R.string.media_action_play_pause), filled = false) { actions.mediaPlayPause() }
             RoundIcon(Icons.Rounded.SkipNext, stringResource(R.string.media_action_next), filled = false) { actions.mediaNext() }
         }

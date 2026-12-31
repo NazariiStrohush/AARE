@@ -244,7 +244,7 @@ only adds a fallback or only applies after a failure.
   the join is tried once more with them as sent.
 - First message after the RFCOMM connect: 12 s, 3.7 s on the first attempt with a wireless adapter
   (Bluetooth name containing "Intercooler" or "AndroidAuto-"), so it is redialled quickly: at once,
-  without the 10 s wait and without using up one of the two retries for a car that isn't ready.
+  without a wait and without using up one of the retries for a car that isn't ready.
 - RFCOMM frames over 1024 bytes are logged, not refused.
 - Bad endpoint: reported as WifiConnectionStatus(INVALID_HOST); port 0 is accepted below WPP 4.5 (it
   fails at the TCP connect), a port outside 0-65535 is refused. WifiConnectionStatus carries an
@@ -597,7 +597,8 @@ dashboard uses the calendar; an agenda (more than one event) already looks a wee
 ## Reconnecting a wireless link that dropped
 
 A wireless session that reached the car screen and then failed without a bye-bye from either side
-is reconnected by itself: 5 single attempts, after 3, 6, 9, 12 and 15 s (`WirelessReconnect`),
+is reconnected by itself: 5 single attempts, after 3, 6, 9, 12 and 15 s (`WirelessReconnect`), or
+3 s after one that got onto the car's Wi-Fi and found no server there,
 apart from the initial connect's "car not ready yet" retries. A Disconnect, the car's bye-bye and
 the phone's Stop all say goodbye first, so they are never reconnected.
 
@@ -606,6 +607,8 @@ the phone's Stop all say goodbye first, so they are never reconnected.
   doesn't count: some adapters hang up their Bluetooth link right after the bootstrap.
 - A reconnected session that drops again within a minute continues the same budget, so a link
   that keeps failing is not reconnected forever.
+- Not more than the five: the series that ended without a link on the road came from a parked truck, still
+  on, that the driver had walked away from. More tries would only have taken the phone's sound back to it.
 
 ## One-tap wireless: companion device association
 
@@ -2022,8 +2025,8 @@ log sees.
 
 - **The rules, in order:** an adapter's quick first try is redialled at once and counts for
   nothing; a head unit that restarted its setup is redialled at once, twice per series, then falls
-  through to the next rule; a car that isn't ready yet waits 10 s, then 20 s each time, up to the
-  budget; anything else ends the series, with the VPN text when a VPN was in the way and the raw
+  through to the next rule; a car that isn't ready yet waits 3 s, 7 s, then 20 s each time, up to the
+  budget (see "Wireless: connecting in the first seconds after the start"); anything else ends the series, with the VPN text when a VPN was in the way and the raw
   reason otherwise. With a session already there, nothing is retried.
 - **Kept as they were:** `quickTry` is read on the thrown exception only, the other flags anywhere
   in its causes. The budget (a Bluetooth check for `changingWifi` screens) is asked only once the
@@ -2514,9 +2517,52 @@ car screen for them, while parked, as other phone apps do.
 - **Starting it from nothing.** An app that isn't running has no active session, and Android refuses it to start playing
   in the background when it only gets a play button. It may when an app that could do so itself is bound to it, so AARE holds its
   media service for the ten seconds around the press (`startPlayer`). No Shizuku is needed for it.
+- **Play is enough for that**, on the card or the wheel (`DefaultMediaHub.start`). It went to the player that is loaded, or else to the one whose page was opened.
+  At the start of a drive there is neither: Android had ended YouTube Music's process an hour before, and the press did nothing until the app was opened. Now
+  it starts the app the card names, which says "Starting…" for the one or two seconds that takes.
 - **No search.** The session says it plays from a search, but YouTube Music answers AARE's with an error ("Requested entity was not found"),
   with or without the usual extras. The app's own search is the way.
 - **The bar's music button** passes over a player that isn't a media app here, such as a paused YouTube video (`startingMediaApp`).
+
+## Wireless: connecting in the first seconds after the start
+
+Two days of a Ford F-150 Lightning's connection log (SYNC 4, December 2026) had 16 starts. Seven were connected 4 to 10 s after
+Bluetooth, seven took 19 to 39 s, and two were given up, with the next chance four minutes later:
+
+- **It hung up Bluetooth once, 3 to 11 s after it came up,** at five of them, and took the next try each time. That came after a fixed 10 s. There is one
+  more try now, after 3 s; the two from before follow 10 and 30 s on, so a car that needs that long (the Mach-E, #74) sees them as it did.
+- **Its Wi-Fi or its server turned the phone away,** and that ended the first connect for good: AARE waited for the truck to connect
+  Bluetooth again. It is tried again like a car that isn't ready (`linkNotUp`), but only a car that a wireless session was up with
+  before: for another one Android asks the user, and a no looks the same as a failed join. Not for `changingWifi` screens either, which Android asks about each time.
+- **The phone slept through the waits:** two of 9 s took 39 and 47, with the phone locked. A series of tries holds a wake lock (`stayAwakeFor`), for ten minutes at most.
+- **The log said "not found" whatever the reason.** Android gives no reason, but the time tells: a network that wasn't found is given up on after
+  the whole 40 s, one that turned the phone away mostly after 3 to 11.
+
+A WifiStartRequest that comes while the session's link is dying is still ignored: three came that day, 6 to 15 s before the end, all from a parked truck going out of reach.
+
+## A song is shown once it is whole
+
+"Next" made the music card flicker. YouTube Music tells the next song in parts, over 0.06 to 0.87 s in 43 changes on the road: its name, then the artist, then the cover. The
+card followed each one, so the old cover turned into a gray note and that into the new cover. After many a skip it also says that it paused, 0.3 s after the press, and that it plays
+again a second later: the button turned into "play" and back.
+
+`WholeSong` stands between what a player tells and what is shown, for the car's screen and the car's own display. The song before stays until the next one has a cover, an artist
+and a length, if that one had them, for a second at most after a press. A song that comes by itself may take 3.5 s: with the phone locked its cover took up to 2.9, and nobody waits for it.
+The album isn't waited for: it can come 1.3 s later, and fades in behind the artist. With it YouTube Music once took the cover away for 57 ms, so a song that loses its cover keeps it as long.
+After a skip a pause doesn't count for up to three seconds, unless it is the user's. Any other pause that wasn't asked for in the car is shown once it lasted 0.3 s: where one song ends and the next begins it says
+paused for 2 to 13 ms, and the button and the car's own display blinked. The next cover comes up over the one before, with no empty moment between.
+
+## A press on play that the player loses
+
+After six hours without playing YouTube Music took the press, got its last song back and stayed paused. Only the driver's second press, 3.8 s later, made it play: one of 16 presses that
+day. A player that took the press now is asked once more after 1.5 s, unless it plays, loads, says what is wrong or was paused meanwhile (`PlayPress`). Play is no toggle, so one that
+was about to start isn't stopped by it.
+
+## The picture after a jam
+
+The first seconds after a start can jam the link: the head unit is still busy with its own start. On one evening the bitrate went from 8 to 2 Mb/s in six seconds. The way back up was 10 %
+in 10 s, so the picture was coarse for 207 s, and for 43 to 78 s after three smaller jams. The first step up is still a small one, the next is 25 % and those after it 50 %: 50 s from the bottom
+to the top (`BitrateController`). A jam on the way up means that the link carries no more, and then the steps stay small as before, or each jam would only come sooner.
 
 ## A message's banner is for the message
 
@@ -2671,11 +2717,19 @@ car doesn't list. Only the first of each car: should one end the session over su
 
 ## The panel behind the bell
 
+The whole status area of the bar is its button, up to the screen's edge: the batteries, the weather, the clock and the signal as much as the bell, which alone is small to hit on the road. In
+the layout like Android Auto's from 2019 the status icons are at the top, away from the bell, and open it too, but by touch only: a knob would have started there.
+
 The bell opened the notifications as a page of their own, in place of the map. Now it brings up a panel from the bar (`ControlPanel`) with
 two tabs: the user's buttons, and the same notifications. It opens at the notifications if there are new ones, which is what the bell's
 number says, else at the buttons; both tabs are of one height, so that nothing moves under the finger. The map goes on above it, and a launched navigation app keeps its picture, as
 nothing about it changes. The bell again, a tap beside the panel, its line, a swipe down on that or Back put it away; going to another
 screen does too. The Notifications app in the grid still is a page, with the same content.
+
+The panel is never seen through. It faded while it slid, and for a tenth of a second its buttons could be read together with the cards under them; it started at
+full speed, so it was halfway up in its first picture; and once the fade was over nothing cut it off at the bar any more, whose icons it covered from above for three pictures. Now only the dark over the
+map fades, and the panel comes out from behind the bar. The two tabs move the same way: their pages lie side by side, and one light goes over to the
+open tab with them. The words change color where the light is, letter by letter (`PanelTabs`), as a word in the light's color can't be read beside it.
 
 A button is an entry of `PanelButton` and what it does (`host/PanelControls.kt`); each of the user's home actions is one as well. The user
 chooses and sorts them in the panel or on the phone (`Settings.panelButtons`, null as long as it is the usual set, so that this gets what
@@ -2871,3 +2925,18 @@ moving colors went on. On the full screen it followed the finger. The colors wer
 
 Measured on a Pixel 9 Pro XL, its screen off, with three drags of the sheet up and down after a visit to the full screen, and with the touches of the drive played back (`replay:` in the
 desktop head unit): before, 8 jumps of 60 pixels or more, after standstills of up to 0.8 s, and AARE showed 50 pictures a second; now none, and 60.
+
+## Back to 4G
+
+On two of eight drives of one day with a Pixel 9 Pro XL the phone was on 2G for most of the way: music stood still and the weather didn't load. It had lost 4G where it was
+parked, and stayed on 2G for the 6 to 9 minutes of the drive. All of those 914 seconds were within 60 m of places where the same phone had 4G on another pass.
+
+- **The bar says what the network is** (`MobileSignals`, `MobileNetwork`): E, H+, 4G, 4G+, 5G beside the signal's bars, as it changes (Android 12 and later; every 15 s before). It is always as wide as the widest,
+  so nothing moves when it changes. With two SIMs, both are the ones that carry the data. The connection log gets each change from one G to another.
+- **2G is turned off for a moment** (`BackTo4g`, the setting is off by default): the phone looks for a better network at once, and stays on it when 2G is allowed again. On the Pixel, held on 2G on purpose: 4G after
+  1.8 s, 2G off for 2.9 s. At most it is off for 15 s, and never during a call.
+- **It is Android's own "Allow 2G" switch** (`Allow2g`, Android 12 and later), not the preferred network type: that is the user's, and a search that never ended would leave it changed with nothing to tell by. The switch is in the phone's settings.
+  Emergency calls use 2G whatever it says. AARE notes the SIM before it switches, and allows 2G again at its next start if it was killed in between. Someone who has 2G off keeps it off.
+- **The price is that the phone can't be called on 2G meanwhile**, so where there is nothing better it searches more and more rarely (20 s, then 1, 2 and 5 minutes), and only once where the car stands still. Not with airplane mode, without mobile data, or when
+  the internet comes over Wi-Fi.
+- **Nothing else can be tuned without root.** Transmit power is between the network and the modem, how often the modem searches is in its firmware, and the carrier's settings are closed to the shell (`cmd phone cc set-value`: "Permission denied").

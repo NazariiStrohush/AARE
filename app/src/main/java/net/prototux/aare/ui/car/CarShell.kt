@@ -558,7 +558,9 @@ internal fun RailContent(state: CarUiState, actions: CarActions, horizontal: Boo
     }
     if (horizontal) {
         Row(
-            Modifier.fillMaxWidth().height(railSize).background(container).padding(start = outerPadding, end = outerPadding, bottom = foot).rotaryArea(),
+            // The status area goes on to the screen's edge, where it is the easiest to hit.
+            Modifier.fillMaxWidth().height(railSize).background(container)
+                .padding(start = if (state.driverOnRight) 0.dp else outerPadding, end = if (state.driverOnRight) outerPadding else 0.dp, bottom = foot).rotaryArea(),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             val driverEnd: @Composable () -> Unit = { Row(horizontalArrangement = Arrangement.spacedBy(appSpacing), verticalAlignment = Alignment.CenterVertically) {
@@ -567,10 +569,14 @@ internal fun RailContent(state: CarUiState, actions: CarActions, horizontal: Boo
             val large = if (tightBar) StatusSize.SMALL else StatusSize.LARGE
             // On a tight bar the weather gives up its spot first; the clock and battery stay.
             val widgets = if (tightBar) railWidgets - RailWidget.WEATHER else railWidgets
-            val status: @Composable () -> Unit = { Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+            val status: @Composable () -> Unit = { Row(
+                Modifier.fillMaxHeight().opensPanel(actions)
+                    .padding(start = if (state.driverOnRight) outerPadding else STATUS_EDGE, end = if (state.driverOnRight) STATUS_EDGE else outerPadding),
+                horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically,
+            ) {
                 RailWidgets(widgets, state.weather.takeIf { state.weatherInBar }, phoneStatus, horizontal = true, spacing = 10.dp, size = large)
                 if (state.chrome.phoneSignal) NetworkStatusIcons(phoneStatus, large)
-                NotificationBell(state, large, actions::togglePanel)
+                NotificationBell(state, large, onClick = null)
             } }
             if (state.driverOnRight) status() else driverEnd()
             BoxWithConstraints(Modifier.weight(1f), contentAlignment = Alignment.Center) {
@@ -590,12 +596,14 @@ internal fun RailContent(state: CarUiState, actions: CarActions, horizontal: Boo
         ) {
             // Short on room: only the clock stays, or the car's battery in its place; the rest (and the network icons) give up their place.
             val widgets = if (fit.status) railWidgets else railWidgets.filter { it == RailWidget.CLOCK || it == RailWidget.CAR_BATTERY }
-            RailWidgets(widgets, state.weather.takeIf { state.weatherInBar }, phoneStatus, horizontal = false, spacing = 6.dp)
-            if (fit.status) {
-                Spacer(Modifier.height(4.dp))
-                if (state.chrome.phoneSignal) NetworkStatusIcons(phoneStatus)
+            Column(Modifier.fillMaxWidth().opensPanel(actions), horizontalAlignment = Alignment.CenterHorizontally) {
+                RailWidgets(widgets, state.weather.takeIf { state.weatherInBar }, phoneStatus, horizontal = false, spacing = 6.dp)
+                if (fit.status) {
+                    Spacer(Modifier.height(4.dp))
+                    if (state.chrome.phoneSignal) NetworkStatusIcons(phoneStatus)
+                }
+                NotificationBell(state, onClick = null)
             }
-            NotificationBell(state, onClick = actions::togglePanel)
             // The apps are the only weighted child, so they are measured last and are the part that
             // gives up space: menu and mic (the only way home on touch-only units) keep their size.
             Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
@@ -611,6 +619,19 @@ internal fun RailContent(state: CarUiState, actions: CarActions, horizontal: Boo
         }
     }
 }
+
+/**
+ * The bar's status area, all of it one button for the control panel: the clock, the temperatures, the batteries and the
+ * signal as much as the bell, which is small to hit while driving.
+ */
+@Composable
+internal fun Modifier.opensPanel(actions: CarActions): Modifier {
+    val shape = MaterialTheme.shapes.large
+    return clip(shape).carClickable(shape, onClick = actions::togglePanel)
+}
+
+/** Between the status area's first item and its edge, which shows while it is pressed. */
+private val STATUS_EDGE = 8.dp
 
 @Composable
 internal fun Clock() {
@@ -1259,7 +1280,7 @@ private fun MediaCard(state: CarUiState, actions: CarActions, compact: Boolean, 
                 CardText(np.subtitle, MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, minSize = 11.sp)
             } else {
                 CardText(media?.label ?: stringResource(R.string.media_fallback_label), MaterialTheme.typography.titleMedium, minSize = 12.sp, ellipsis = false)
-                CardText(stringResource(R.string.media_nothing_playing), MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, minSize = 11.sp, ellipsis = false)
+                CardText(nothingPlaying(state), MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, minSize = 11.sp, ellipsis = false)
             }
         }
         if (compact) {
@@ -1343,7 +1364,7 @@ internal fun MediaButtons(np: NowPlaying?, actions: CarActions, skips: Boolean =
     }
     thumb(SongRating.LIKED, R.string.media_action_like, Icons.Rounded.ThumbUp, Icons.Outlined.ThumbUp)
     if (skips) RoundIcon(Icons.Rounded.SkipPrevious, stringResource(R.string.media_action_previous), filled = false, size = size) { actions.mediaPrevious() }
-    RoundIcon(if (np?.playing == true) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, stringResource(R.string.media_action_play_pause), filled = true, size = size) { actions.mediaPlayPause() }
+    RoundIcon(if (np?.playWanted == true) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, stringResource(R.string.media_action_play_pause), filled = true, size = size) { actions.mediaPlayPause() }
     if (skips) RoundIcon(Icons.Rounded.SkipNext, stringResource(R.string.media_action_next), filled = false, size = size) { actions.mediaNext() }
     thumb(SongRating.DISLIKED, R.string.media_action_dislike, Icons.Rounded.ThumbDown, Icons.Outlined.ThumbDown)
 }
