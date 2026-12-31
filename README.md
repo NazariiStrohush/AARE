@@ -209,6 +209,9 @@ The differences are smaller than those between two sessions of the same version.
 
 - **A cable that stalls for a moment** no longer leaves the car's picture and sound behind. What had piled up all had to go through first.
 - **Wireless connects sooner** after the car starts, and isn't given up after one failure with a car it was connected to before.
+- **Away from a car that is still on,** AARE waits until the phone is back, instead of connecting and breaking over and over.
+  With the phone's Wi-Fi off it waits too, and connects as soon as you turn it on.
+- **AARE no longer stops responding** when a music player goes away at a bad moment.
 - **The picture is sharp again sooner** after a jam on the link: after about 50 seconds instead of more than three minutes.
 - **Get back to 4G sooner** (off by default; Android 12 and later, with Shizuku or root). When the phone is stuck on 2G or has no
   service, AARE turns "Allow 2G" off for a few seconds, so the phone looks for a better network. It can't be called on 2G
@@ -458,6 +461,8 @@ settings (*Advanced > Settings backup > Export…*) and uninstall the old one.
 - **Connecting sooner, the song in one step and the sharp picture** are checked by unit tests. In the truck, only the earlier second
   try after it hung up Bluetooth has been seen so far.
 - **Get back to 4G sooner** was tried on the phone, held on 2G on purpose, and not yet where the truck lost 4G.
+- **Waiting for the phone to be back at the car** hasn't been through a whole reconnect in the truck: the look for the car's
+  Wi-Fi was tried on the phone. The wait for the phone's Wi-Fi is checked by a unit test only.
 - **Waze with the phone's screen off** runs smoothly on the computer's head unit, with touches recorded in the truck. The fix hasn't been in the truck yet.
 - **Moving to the music** was tried on the computer's head unit, with a drum and one short piece of music. It hasn't been in the truck, or tried with
   a streaming app yet.
