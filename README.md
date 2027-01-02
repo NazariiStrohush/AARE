@@ -5,7 +5,7 @@ Android Auto. It began with the tall 15.5" screen of a Ford F-150 Lightning, and
 and runs in that truck now.
 
 > [!IMPORTANT]
-> The code here on `main` has all the changes below. They are offered to AARE in
+> The code here on `main` has all the changes below, except one that says so. They are offered to AARE in
 > [this pull request](https://github.com/prototux/AARE/pull/650), with every detail and measurement.
 > The Obtainium button and the releases [further down](#aare) are AARE's own and don't have them.
 >
@@ -209,6 +209,10 @@ The differences are smaller than those between two sessions of the same version.
 
 - **A cable that stalls for a moment** no longer leaves the car's picture and sound behind. What had piled up all had to go through first.
 - **Wireless connects sooner** after the car starts, and isn't given up after one failure with a car it was connected to before.
+- **A car's Wi-Fi that comes up late is joined sooner.** The truck's comes a few seconds after its Bluetooth. Android looks for it once, and with the
+  phone's screen off not again for about 20 seconds. AARE now looks too, and asks Android again as soon as the Wi-Fi is there: on an emulator,
+  with a Wi-Fi that came 5 seconds late, it was joined after 10 seconds instead of 25. This is for a car it was connected to before.
+  <br>*So far only on the [`ford-lightning-screen`](https://github.com/NazariiStrohush/AARE/tree/ford-lightning-screen) branch, not on `main` or in the download.*
 - **Away from a car that is still on,** AARE waits until the phone is back, instead of connecting and breaking over and over.
   With the phone's Wi-Fi off it waits too, and connects as soon as you turn it on.
 - **AARE no longer stops responding** when a music player goes away at a bad moment.
@@ -460,6 +464,7 @@ settings (*Advanced > Settings backup > Export…*) and uninstall the old one.
   F-150 Lightning. They aren't confirmed in the truck yet.
 - **Connecting sooner, the song in one step and the sharp picture** are checked by unit tests. In the truck, only the earlier second
   try after it hung up Bluetooth has been seen so far.
+- **Joining a late Wi-Fi sooner** was measured on an emulator. It hasn't been in the truck yet.
 - **Get back to 4G sooner** was tried on the phone, held on 2G on purpose, and not yet where the truck lost 4G.
 - **Waiting for the phone to be back at the car** hasn't been through a whole reconnect in the truck: the look for the car's
   Wi-Fi was tried on the phone. The wait for the phone's Wi-Fi is checked by a unit test only.
