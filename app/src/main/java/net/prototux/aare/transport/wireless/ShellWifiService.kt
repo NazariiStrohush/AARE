@@ -51,13 +51,20 @@ class ShellWifiService : IShellWifi.Stub {
         if (!runFixed(listOf("cmd", "wifi", "start-scan"), TIMEOUT_MS).ok) return IShellWifi.NO_SCAN
         while (SystemClock.elapsedRealtime() - asked < SCAN_MAX_MS) {
             Thread.sleep(SCAN_LOOK_MS)
-            val table = runFixed(listOf("cmd", "wifi", "list-scan-results"), TIMEOUT_MS, SCAN_MAX_BYTES)
-            if (!table.ok) return IShellWifi.NO_SCAN
-            val found = ScanTable.find(table.output, ssid, bssid, maxAgeMs = SystemClock.elapsedRealtime() - asked)
+            val table = scanTable() ?: return IShellWifi.NO_SCAN
+            val found = ScanTable.find(table, ssid, bssid, maxAgeMs = SystemClock.elapsedRealtime() - asked)
             if (found != IShellWifi.NO_SCAN) return found
         }
         return IShellWifi.NO_SCAN
     }
+
+    override fun heardWithin(ssid: String?, bssid: String?, withinMs: Long): Int {
+        if (ssid.isNullOrEmpty()) return IShellWifi.NO_SCAN
+        return scanTable()?.let { ScanTable.find(it, ssid, bssid, maxAgeMs = withinMs) } ?: IShellWifi.NO_SCAN
+    }
+
+    private fun scanTable(): String? =
+        runFixed(listOf("cmd", "wifi", "list-scan-results"), TIMEOUT_MS, SCAN_MAX_BYTES).takeIf { it.ok }?.output
 
     override fun destroy() {
         exitProcess(0)

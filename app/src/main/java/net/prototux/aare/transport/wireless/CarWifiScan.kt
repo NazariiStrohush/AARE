@@ -5,6 +5,7 @@ import android.annotation.SuppressLint
 import android.content.Context
 import android.content.pm.PackageManager
 import android.location.LocationManager
+import android.net.wifi.ScanResult
 import android.net.wifi.WifiManager
 import android.os.SystemClock
 import androidx.core.location.LocationManagerCompat
@@ -25,8 +26,15 @@ internal class CarWifiScan(context: Context, private val log: AapLog) : AutoClos
     @Volatile private var shell: ShellWifi.Scanner? = null
     private var shellTried = false
 
-    suspend fun look(car: CarWifi): CarLook = withContext(Dispatchers.IO) {
-        if (wifi?.isWifiEnabled != true) CarLook.Blind else own(car) ?: throughShell(car) ?: CarLook.Blind
+    suspend fun look(ssid: String, bssid: String?): CarLook = withContext(Dispatchers.IO) {
+        if (wifi?.isWifiEnabled != true) CarLook.Blind else own(ssid, bssid) ?: shell()?.look(ssid, bssid) ?: CarLook.Blind
+    }
+
+    /** What the scans of the last [withinMs] found, whoever made them, without a new one. */
+    suspend fun seen(ssid: String, bssid: String?, withinMs: Long): CarLook = withContext(Dispatchers.IO) {
+        val results = if (usable()) results() else emptyList()
+        if (results.isEmpty()) return@withContext shell()?.seen(ssid, bssid, withinMs) ?: CarLook.Blind
+        heard(results.since(SystemClock.elapsedRealtime() - withinMs), ssid, bssid) ?: CarLook.Silent
     }
 
     override fun close() {
@@ -35,22 +43,18 @@ internal class CarWifiScan(context: Context, private val log: AapLog) : AutoClos
     }
 
     /** Null: no results for AARE, or no new ones. */
-    @SuppressLint("MissingPermission") // asked for below, and an empty list without it
-    private suspend fun own(car: CarWifi): CarLook? {
+    private suspend fun own(ssid: String, bssid: String?): CarLook? {
         val wm = wifi ?: return null
-        val precise = context.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
-        val locationOn = runCatching { LocationManagerCompat.isLocationEnabled(context.getSystemService(LocationManager::class.java)) }.getOrDefault(true)
-        if (scanUnusable(precise, locationOn) != null) return null
+        if (!usable()) return null
         val asked = SystemClock.elapsedRealtime()
         // Refused when AARE scanned often: then what others found a moment ago will do.
         val scanning = runCatching { wm.startScan() }.getOrDefault(false)
         val since = if (scanning) asked else asked - RECENT_MS
         while (true) {
-            val results = runCatching { wm.scanResults }.getOrNull().orEmpty()
+            val results = results()
             if (results.isEmpty()) return null
-            val fresh = results.filter { it.timestamp / 1_000 >= since }
-            fresh.filter { if (car.bssid != null) it.BSSID.equals(car.bssid, ignoreCase = true) else it.SSID == car.ssid }
-                .map { it.level }.filter(::isSignal).maxOrNull()?.let { return CarLook.Heard(it) }
+            val fresh = results.since(since)
+            heard(fresh, ssid, bssid)?.let { return it }
             // The results come when the scan is done, those of all channels together.
             if (fresh.isNotEmpty()) return CarLook.Silent
             if (!scanning || SystemClock.elapsedRealtime() - asked >= SCAN_MAX_MS) return null
@@ -58,12 +62,29 @@ internal class CarWifiScan(context: Context, private val log: AapLog) : AutoClos
         }
     }
 
-    private fun throughShell(car: CarWifi): CarLook? {
+    /** Whether Android may show AARE what a scan found. */
+    private fun usable(): Boolean {
+        val precise = context.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
+        val locationOn = runCatching { LocationManagerCompat.isLocationEnabled(context.getSystemService(LocationManager::class.java)) }.getOrDefault(true)
+        return scanUnusable(precise, locationOn) == null
+    }
+
+    @SuppressLint("MissingPermission") // asked for in usable(), and an empty list without it
+    private fun results(): List<ScanResult> = runCatching { wifi?.scanResults }.getOrNull().orEmpty()
+
+    private fun List<ScanResult>.since(elapsedMs: Long) = filter { it.timestamp / 1_000 >= elapsedMs }
+
+    /** Null: not among [results]. */
+    private fun heard(results: List<ScanResult>, ssid: String, bssid: String?): CarLook? =
+        results.filter { if (bssid != null) it.BSSID.equals(bssid, ignoreCase = true) else it.SSID == ssid }
+            .map { it.level }.filter(::isSignal).maxOrNull()?.let { CarLook.Heard(it) }
+
+    private fun shell(): ShellWifi.Scanner? {
         if (!shellTried) {
             shellTried = true
             shell = ShellWifi.scanner(context, log)
         }
-        return shell?.look(car.ssid, car.bssid)
+        return shell
     }
 
     private companion object {

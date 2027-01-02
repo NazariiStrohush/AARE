@@ -142,11 +142,16 @@ internal object ShellWifi {
     /** A helper that looks for a car's Wi-Fi, until it is closed; null without Shizuku. Blocks for a few seconds, like [approve]. */
     fun scanner(context: Context, log: AapLog): Scanner? {
         if (!Privileged.now(context).wifiApproval) return null
-        return Helper.bind(context, log, "wifi-scan")?.let { Scanner(it.service::scanFor, it::unbind) }
+        return Helper.bind(context, log, "wifi-scan")?.let { Scanner(it.service, it::unbind) }
     }
 
-    class Scanner internal constructor(private val scan: (String, String?) -> Int, private val end: () -> Unit) : AutoCloseable {
-        fun look(ssid: String, bssid: String?): CarLook = when (val found = runCatching { scan(ssid, bssid) }.getOrDefault(IShellWifi.NO_SCAN)) {
+    class Scanner internal constructor(private val service: IShellWifi, private val end: () -> Unit) : AutoCloseable {
+        fun look(ssid: String, bssid: String?): CarLook = found { service.scanFor(ssid, bssid) }
+
+        /** From the scans of the last [withinMs], without a new one. */
+        fun seen(ssid: String, bssid: String?, withinMs: Long): CarLook = found { service.heardWithin(ssid, bssid, withinMs) }
+
+        private fun found(ask: () -> Int): CarLook = when (val found = runCatching(ask).getOrDefault(IShellWifi.NO_SCAN)) {
             IShellWifi.NO_SCAN -> CarLook.Blind
             IShellWifi.NOT_HEARD -> CarLook.Silent
             else -> CarLook.Heard(found)

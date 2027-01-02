@@ -302,11 +302,12 @@ class ProjectionService : Service() {
         val changingWifi = changingWifi(address)
         if (changingWifi) log("wireless: this car names its Wi-Fi anew each time: waiting for it in a scan, retrying longer while it is connected")
         val name = runCatching { device.name }.getOrNull()
+        val workedBefore = known.wirelessWorked(address)
         val handshake = wirelessHandshake(address)
         // One connector for the whole series of attempts below: it keeps what it learnt from one
         // attempt for the next (which head units wait for the phone to ask them to start, an
         // adapter's one quick first try), and the handshake stays the same throughout.
-        val connector = wirelessConnector(address, handshake, runCatching { adapter.name }.getOrNull(), changingWifi)
+        val connector = wirelessConnector(address, handshake, runCatching { adapter.name }.getOrNull(), changingWifi, workedBefore)
         val missing = connector.missingPermissions()
         if (missing.isNotEmpty()) {
             log("wireless: missing permissions ${missing.joinToString { it.substringAfterLast('.') }}")
@@ -316,7 +317,6 @@ class ProjectionService : Service() {
         log("wireless: connecting to $address")
         _state.update { it.copy(status = getString(R.string.notif_status_connecting_wirelessly)) }
         wirelessRefused = false
-        val workedBefore = known.wirelessWorked(address)
         wirelessJob = scope.launch {
             // Right after the Bluetooth link comes up some cars accept the connection but don't
             // start Android Auto yet (the Mach-E hangs up after a few silent seconds, #74); a
@@ -452,11 +452,12 @@ class ProjectionService : Service() {
      * The adapter handshake leaves both out. A car associated as a companion device can have its
      * Wi-Fi request approved without Android's dialog ([approveWifi]).
      */
-    private fun wirelessConnector(address: String, handshake: WirelessHandshake, phoneName: String?, changingWifi: Boolean = false) =
+    private fun wirelessConnector(address: String, handshake: WirelessHandshake, phoneName: String?, changingWifi: Boolean, workedBefore: Boolean) =
         WirelessConnector(this, DiagAapLog, WirelessConnector.Options(bootstrap = WirelessBootstrap.Options(
             deviceSerial = settings.instanceId, instanceId = settings.instanceId, deviceName = phoneName,
             phoneWifiFrequencies = ::phoneWifiFrequencies, handshake = handshake),
             preApproveWifi = { credentials -> approveWifi(address, credentials) }, awaitWifiScan = changingWifi,
+            askAgainForWifi = workedBefore && !changingWifi,
             onWifiSignal = { ssid, bssid, dbm -> carWifi.compute(address) { _, before -> CarWifi.heard(before, ssid, bssid, dbm) } }))
 
     /**
@@ -553,7 +554,7 @@ class ProjectionService : Service() {
         if (!WirelessConnector.isConnected(device)) return false
         val job = currentCoroutineContext().job
         return CarWifiScan(this, DiagAapLog).use { scan ->
-            CarReturn(look = { scan.look(car) }, pause = ::delay, log = ::log,
+            CarReturn(look = { scan.look(car.ssid, car.bssid) }, pause = ::delay, log = ::log,
                 over = { session != null || wirelessJob?.isActive == true || !WirelessConnector.isConnected(device) },
             ).await(car, triesLeft) {
                 showStatus(getString(R.string.notif_status_away))

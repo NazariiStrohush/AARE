@@ -18,6 +18,9 @@ interface IShellWifi {
      */
     int scanFor(String ssid, String bssid) = 2;
 
+    /** The same from the scans of the last withinMs, whoever made them, without a new one. */
+    int heardWithin(String ssid, String bssid, long withinMs) = 3;
+
     /** Shizuku's user-service teardown call. */
     void destroy() = 16777114;
 }

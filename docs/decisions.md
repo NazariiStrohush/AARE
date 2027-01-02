@@ -2565,6 +2565,12 @@ Bluetooth, seven took 19 to 39 s, and two were given up, with the next chance fo
 - **The phone slept through the waits:** two of 9 s took 39 and 47, with the phone locked. A series of tries holds a wake lock (`stayAwakeFor`), for ten minutes at most.
 - **The log said "not found" whatever the reason.** Android gives no reason, but the time tells: a network that wasn't found is given up on after
   the whole 40 s, one that turned the phone away mostly after 3 to 11.
+- **Its Wi-Fi came up just after Android had looked for it** (`MissedWifi`): 22 to 26 s, and once 49, since Android's next look comes late. It looks when it is asked, then sets
+  an alarm for 10 s after each look, which Android puts off by up to 7.5 s more with the screen off, and it looks three times. A new request is answered at once from what any scan
+  of the last 30 s found. So when the car's Wi-Fi isn't joined after 6 s and was in none of the scans Android knows of, AARE looks by itself (`CarWifiScan`) and asks again once the
+  network is there. In the emulator, with an access point that comes up 5 s late and the screen off: 25.2 s before, 10.1 s now.
+  A network that was in a scan is being joined, and is left alone: asking again would start that over. The second request stays within the 40 s of the first, there is only one, and only
+  for a car that a wireless session was up with, as Android's dialog would come up twice for another. Without a scan to go by everything is as before.
 
 A WifiStartRequest that comes while the session's link is dying is still ignored: three came that day, 6 to 15 s before the end, all from a parked truck going out of reach.
 

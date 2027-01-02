@@ -27,6 +27,9 @@ import java.net.Inet4Address
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.TimeoutException
+import kotlin.concurrent.thread
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.runBlocking
 
 /**
  * The head unit's Wi-Fi network for one session: joined with a [WifiNetworkSpecifier] request,
@@ -49,6 +52,8 @@ internal class HeadUnitNetwork(
     private val preApprove: ((WifiCredentials) -> AutoCloseable?)? = null,
     /** Android 10+: wait for the network to show up in a scan before the request ([awaitVisible]). */
     private val awaitScan: Boolean = false,
+    /** See [WirelessConnector.Options.askAgainForWifi]. */
+    private val askAgain: Boolean = false,
     /** See [WirelessConnector.Options.onWifiSignal]. */
     private val onSignal: ((ssid: String, bssid: String?, dbm: Int) -> Unit)? = null,
 ) {
@@ -65,6 +70,8 @@ internal class HeadUnitNetwork(
     val loss = Loss()
 
     private var callback: ConnectivityManager.NetworkCallback? = null
+    /** Held to change which request counts ([callback]), and by it to say that it has the network. */
+    private val asking = Any()
     @Volatile private var pending: CompletableFuture<JoinResult>? = null
     @Volatile private var released = false
 
@@ -127,45 +134,11 @@ internal class HeadUnitNetwork(
         val result = CompletableFuture<JoinResult>()
         pending = result
         val askedAt = SystemClock.elapsedRealtime()
-        val cb = object : ConnectivityManager.NetworkCallback() {
-            override fun onAvailable(n: Network) {
-                log.i("wireless: the car's Wi-Fi available as $n")
-                network = n
-                connectivity.getLinkProperties(n)?.let { if (ipv4(it) != null) result.complete(joined(it)) }
-            }
-
-            // onAvailable can come before DHCP results are visible; wait for an IPv4 address.
-            override fun onLinkPropertiesChanged(n: Network, lp: LinkProperties) {
-                if (n == network && ipv4(lp) != null) result.complete(joined(lp))
-            }
-
-            override fun onCapabilitiesChanged(n: Network, caps: NetworkCapabilities) = heard(credentials, caps)
-
-            // Not found within the timeout. Before it, the network was found but didn't let the phone on, or the
-            // user declined the dialog: Android doesn't say which.
-            override fun onUnavailable() {
-                val tookMs = SystemClock.elapsedRealtime() - askedAt
-                result.complete(JoinResult.Failed(WppStatus.WIFI_NETWORK_UNAVAILABLE,
-                    if (tookMs >= timeoutMs) "network \"${credentials.ssid}\" not found within ${timeoutMs / 1000} s"
-                    else "network \"${credentials.ssid}\" didn't let the phone on after ${tookMs / 1000} s (weak signal, or it is just starting), " +
-                        "or the connection request was declined"))
-            }
-
-            override fun onLost(n: Network) {
-                if (n != network) return
-                log.w("wireless: lost the head unit's network")
-                if (result.isDone) loss.happened() else network = null
-            }
-        }
-        callback = cb
         val approval = preApprove?.let { runCatching { it(credentials) }.onFailure { e -> log.w("wireless: pre-approval failed", e) }.getOrNull() }
         try {
             log.i("wireless: requesting the car's Wi-Fi (${credentials.security}); Android may ask the user to approve")
-            connectivity.requestNetwork(request, cb, timeoutMs.toInt())
-            if (released) { // raced with release()
-                runCatching { connectivity.unregisterNetworkCallback(cb) }
-                return JoinResult.Failed(WppStatus.WIFI_NETWORK_UNAVAILABLE, "cancelled")
-            }
+            if (!ask(request, Asked(credentials, result, timeoutMs))) return JoinResult.Failed(WppStatus.WIFI_NETWORK_UNAVAILABLE, "cancelled")
+            if (askAgain) watchForMissed(request, credentials, result, askedAt)
             return try {
                 result.get(timeoutMs + 5_000, TimeUnit.MILLISECONDS)
             } catch (e: TimeoutException) {
@@ -177,14 +150,103 @@ internal class HeadUnitNetwork(
         }
     }
 
+    /** Puts [request] to Android, in place of the one before. False: not any more, the session is over. */
+    @RequiresApi(Build.VERSION_CODES.Q)
+    private fun ask(request: NetworkRequest, asked: Asked): Boolean = synchronized(asking) {
+        if (released) return false
+        callback?.let { runCatching { connectivity.unregisterNetworkCallback(it) } }
+        callback = asked
+        connectivity.requestNetwork(request, asked, asked.forMs.toInt())
+        true
+    }
+
+    /** Asks again for a network that came up after Android had looked for it ([MissedWifi]), within the time of the first request. */
+    @RequiresApi(Build.VERSION_CODES.Q)
+    private fun watchForMissed(request: NetworkRequest, c: WifiCredentials, result: CompletableFuture<JoinResult>, askedAt: Long) {
+        fun sinceMs() = SystemClock.elapsedRealtime() - askedAt
+        val bssid = if (matchBssid) c.bssid else null
+        thread(name = "aa-wifi-look", isDaemon = true) {
+            runCatching {
+                CarWifiScan(context, log).use { scan ->
+                    runBlocking {
+                        MissedWifi(
+                            seen = { scan.seen(c.ssid, bssid, sinceMs() + ANDROID_REMEMBERS_MS) },
+                            look = { scan.look(c.ssid, bssid) },
+                            pause = ::delay,
+                            over = { result.isDone || released || sinceMs() > timeoutMs - JOIN_MIN_MS },
+                            askAgain = {
+                                synchronized(asking) {
+                                    // Android has it meanwhile, or gave up.
+                                    if (result.isDone || network != null) return@synchronized
+                                    log.i("wireless: the car's Wi-Fi came up after Android looked for it; asking again after ${sinceMs()} ms")
+                                    val again = Asked(c, result, timeoutMs - sinceMs() + ASK_AGAIN_EXTRA_MS, again = true)
+                                    runCatching { ask(request, again) }.onFailure { e ->
+                                        result.complete(JoinResult.Failed(WppStatus.WIFI_NETWORK_UNAVAILABLE, "can't ask for the Wi-Fi again: ${e.message}"))
+                                    }
+                                }
+                            },
+                        ).watch()
+                    }
+                }
+            }.onFailure { log.w("wireless: looking for the car's Wi-Fi failed", it) }
+        }
+    }
+
+    /** What Android says to a request for the network, as long as it is the one that counts ([ask]). */
+    @RequiresApi(Build.VERSION_CODES.Q)
+    private inner class Asked(
+        private val credentials: WifiCredentials,
+        private val result: CompletableFuture<JoinResult>,
+        val forMs: Long,
+        /** Not the first request: the network was in a scan. */
+        private val again: Boolean = false,
+    ) : ConnectivityManager.NetworkCallback() {
+        private val askedAt = SystemClock.elapsedRealtime()
+
+        override fun onAvailable(n: Network) {
+            synchronized(asking) {
+                if (callback !== this) return
+                network = n
+            }
+            log.i("wireless: the car's Wi-Fi available as $n")
+            connectivity.getLinkProperties(n)?.let { if (ipv4(it) != null) result.complete(joined(it)) }
+        }
+
+        // onAvailable can come before DHCP results are visible; wait for an IPv4 address.
+        override fun onLinkPropertiesChanged(n: Network, lp: LinkProperties) {
+            if (n == network && ipv4(lp) != null) result.complete(joined(lp))
+        }
+
+        override fun onCapabilitiesChanged(n: Network, caps: NetworkCapabilities) = heard(credentials, caps)
+
+        // Not found within the timeout. Before it, the network was found but didn't let the phone on, or the
+        // user declined the dialog: Android doesn't say which.
+        override fun onUnavailable() {
+            if (synchronized(asking) { callback !== this }) return
+            val tookMs = SystemClock.elapsedRealtime() - askedAt
+            result.complete(JoinResult.Failed(WppStatus.WIFI_NETWORK_UNAVAILABLE,
+                if (!again && tookMs >= forMs) "network \"${credentials.ssid}\" not found within ${forMs / 1000} s"
+                else "network \"${credentials.ssid}\" didn't let the phone on after ${tookMs / 1000} s (weak signal, or it is just starting), " +
+                    "or the connection request was declined"))
+        }
+
+        override fun onLost(n: Network) {
+            if (n != network) return
+            log.w("wireless: lost the head unit's network")
+            if (result.isDone) loss.happened() else network = null
+        }
+    }
+
     /** Drops the network request (Android then disconnects from the head unit). Idempotent. */
     fun release() {
         released = true
         letRadioGo()
         pending?.complete(JoinResult.Failed(WppStatus.WIFI_NETWORK_UNAVAILABLE, "cancelled"))
-        callback?.let { runCatching { connectivity.unregisterNetworkCallback(it) } }
-        callback = null
-        network = null
+        synchronized(asking) {
+            callback?.let { runCatching { connectivity.unregisterNetworkCallback(it) } }
+            callback = null
+            network = null
+        }
         // Android 8/9: forget the network AARE added for this session.
         legacyNetworkId?.let { id -> @Suppress("DEPRECATION") runCatching { wifi?.removeNetwork(id) } }
         legacyNetworkId = null
@@ -414,6 +476,12 @@ internal class HeadUnitNetwork(
         const val VISIBLE_WAIT_MS = 10_000L
         const val VISIBLE_POLL_MS = 300L
         const val SCAN_EVERY_MS = 3_500L
+        /** Android connects at once to what a scan found this long before the request. */
+        const val ANDROID_REMEMBERS_MS = 30_000L
+        /** What a second request needs at least to join: the slowest took 9 s. */
+        const val JOIN_MIN_MS = 10_000L
+        /** Of the time the join waits past its timeout, so that the answer still comes within it. */
+        const val ASK_AGAIN_EXTRA_MS = 3_000L
     }
 }
 
